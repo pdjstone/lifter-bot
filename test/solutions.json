@@ -280,5 +280,17 @@
     "proven": false
    }
   ]
+ },
+ "2u3ou88k": {
+  "file": "level-30",
+  "best": 67,
+  "solutions": [
+   {
+    "moves": 67,
+    "solution": "RFGLLGLGRGLGFRGLBLGRFRFGBLBLFGBRGLFFRGLBTBRGRGRRGLLGFRBGRGBRGFFFFLFLFFFLGTLLFFGBLGLFGBBRFGBLFGLFFLBLBLFLBBBBLFLGRGLFLBBBLFGTFGBBLBBBLBBLFLFFFLFLFFLBRFGBG",
+    "source": "prototype solver (exact)",
+    "proven": true
+   }
+  ]
  }
 }
