@@ -14,7 +14,7 @@ const view = new View($('stage'), { quality: 'high' });
 type Input = Action | 'undo';
 /** a solution from a link (&s=…), and whether Watch solution is playing it (the controls are off meanwhile) */
 let sharedSol: string | null = null, replaying = false, replayRun = 0;
-function setReplaying(on: boolean): void { replaying = on; document.body.classList.toggle('replaying', on); }
+function setReplaying(on: boolean): void { replaying = on; document.body.classList.toggle('replaying', on); if (game) hud(); }
 let game: Game, idx = 0, busy = false, queued: Input | null = null, hold: Input | null = null, won = false;
 
 /** a level from outside the list being played (see playLevel), or null */
@@ -66,7 +66,8 @@ function hud(): void {
   $('mv').textContent = String(game.state.moves);
   // the level's known fewest moves, and the player's own best (kept per level id, see recordWin)
   const yours = setLvl && !edited ? prog[LEVELS[idx].id || ''] : 0, doable = setLvl && !edited && LEVELS[idx].best;
-  $('best').textContent = [doable ? 'doable in ' + doable : '', yours ? 'your best ' + yours : ''].filter(Boolean).join(' · ');
+  // the known best stays hidden the first time through: shown once the level's been completed (now or before) and during replays (Paul 2026-12-27)
+  $('best').textContent = [doable && (yours || won || replaying) ? 'doable in ' + doable : '', yours ? 'your best ' + yours : ''].filter(Boolean).join(' · ');
   $('win').hidden = !won;
   const beatBest = !!doable && won && game.state.moves < doable; // anyone who beats the known best can send it in (Paul 2026-12-23)
   $('solLink').style.display = $('solCopy').style.display = mode === 'mine' || edited || beatBest || document.body.classList.contains('dev') ? '' : 'none'; // not for the game's own or shared levels, except in dev mode (Paul sends his solutions)
