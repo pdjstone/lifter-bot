@@ -298,7 +298,11 @@ export class View {
   armBase(held: boolean, fork = this.vis.fork): number {
     const g = this.g, v = this.vis, B = this.bot, a = rad(v.ang), ux = Math.cos(a), uy = Math.sin(a);
     const bx = v.x + 0.5, by = v.y + 0.5, bz = g.botSurfaceAt(bx, by, g.state.z);
-    const fz = held ? Math.max(bz + fork, g.loadSurfaceAt(bx + ux, by + uy, bz + fork)) - bz : fork;
+    // on a ramp, facing to its side, the forks work at the level of that half's side edge (its top on the upper half,
+    // its foot on the lower), as the rules do: blend towards it as the bot turns side-on
+    const R = g.rampAt(Math.floor(bx), Math.floor(by)), side = R ? Math.abs(ux * DY[R.r] - uy * DX[R.r]) : 0;
+    const az = R ? bz + side * (R.b + R.part - bz) : bz;
+    const fz = held ? Math.max(az + fork, g.loadSurfaceAt(bx + ux, by + uy, az + fork)) - bz : az - bz + fork;
     return B.root.position.y + B.turn.position.y + (fz * HU) + B.load.position.y + this.world.position.y;
   }
   placeCrate(c: Crate, x: number, y: number, layer: number): void {
