@@ -298,12 +298,17 @@ export class View {
   armBase(held: boolean, fork = this.vis.fork): number {
     const g = this.g, v = this.vis, B = this.bot, a = rad(v.ang), ux = Math.cos(a), uy = Math.sin(a);
     const bx = v.x + 0.5, by = v.y + 0.5, bz = g.botSurfaceAt(bx, by, g.state.z);
-    // on a ramp, facing to its side, the forks work at the level of that half's side edge (its top on the upper half,
-    // its foot on the lower), as the rules do: blend towards it as the bot turns side-on
-    const R = g.rampAt(Math.floor(bx), Math.floor(by)), side = R ? Math.abs(ux * DY[R.r] - uy * DX[R.r]) : 0;
-    const az = R ? bz + side * (R.b + R.part - bz) : bz;
-    const fz = held ? Math.max(az + fork, g.loadSurfaceAt(bx + ux, by + uy, az + fork)) - bz : az - bz + fork;
+    const fz = this.forkZ(bx, by, bz, ux, uy, fork, held);
     return B.root.position.y + B.turn.position.y + (fz * HU) + B.load.position.y + this.world.position.y;
+  }
+  /** the forks' height above the bot's surface bz: fork height, or for a carried load the slope in front if that's higher.
+   * On a ramp, facing to its side, the forks work at the level of that half's side edge (its top on the upper half, its
+   * foot on the lower), as the rules do: blend towards it as the bot turns side-on */
+  forkZ(bx: number, by: number, bz: number, ux: number, uy: number, fork: number, held: boolean): number {
+    const g = this.g, R = g.rampAt(Math.floor(bx), Math.floor(by)), side = R ? Math.abs(ux * DY[R.r] - uy * DX[R.r]) : 0;
+    let az = R ? bz + side * (R.b + R.part - bz) : bz;
+    if (Math.abs(az - Math.round(az)) < 1e-4) az = Math.round(az); // (exact, for finding slots at that level)
+    return held ? Math.max(az + fork, g.loadSurfaceAt(bx + ux, by + uy, az + fork)) - bz : az - bz + fork;
   }
   placeCrate(c: Crate, x: number, y: number, layer: number): void {
     const m = this.crates.get(c.id)!;
@@ -760,8 +765,7 @@ export class View {
     B.ghost.visible = B.ghost.opacity > 0.01;
     B.ghostEyes.opacity = B.ghost.opacity; B.ghostEyes.visible = B.ghost.visible;
     // the forks: a carried load rides at fork height, or on the slope in front if that's higher
-    let fz = v.fork + judder;
-    if (S.held && B.load.children.length) fz = Math.max(bz + v.fork, g.loadSurfaceAt(bx + ux, by + uy, bz + v.fork)) - bz;
+    let fz = this.forkZ(bx, by, bz, ux, uy, v.fork, !!(S.held && B.load.children.length)) + (S.held ? 0 : judder);
     // where that height steps (the load reaching a box at the top of a ramp, say), ease across the step instead of jumping:
     // the step is taken up by an offset that dies away over about a quarter of a second
     const fzRel = fz - v.fork, fzJump = fzRel - this.fzLast; this.fzLast = fzRel; // (raise/lower moves v.fork: not a step)
