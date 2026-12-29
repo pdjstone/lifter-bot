@@ -308,7 +308,9 @@ export class View {
     const g = this.g, R = g.rampAt(Math.floor(bx), Math.floor(by)), side = R ? Math.abs(ux * DY[R.r] - uy * DX[R.r]) : 0;
     let az = R ? bz + side * (R.b + R.part - bz) : bz;
     if (Math.abs(az - Math.round(az)) < 1e-4) az = Math.round(az); // (exact, for finding slots at that level)
-    return held ? Math.max(az + fork, g.loadSurfaceAt(bx + ux, by + uy, az + fork)) - bz : az - bz + fork;
+    // a slot beside the ramp is found at the level the rules swing the load at there, also part way through a turn
+    const sl = R ? R.b + R.part + fork : az + fork;
+    return held ? Math.max(az + fork, g.loadSurfaceAt(bx + ux, by + uy, sl)) - bz : az - bz + fork;
   }
   placeCrate(c: Crate, x: number, y: number, layer: number): void {
     const m = this.crates.get(c.id)!;
