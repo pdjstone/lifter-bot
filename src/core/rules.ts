@@ -243,10 +243,10 @@ export class Game {
   }
 
   /** pick-up and put-down from a ramp: from its ends (the upper half facing uphill, the lower half facing downhill), or
-   * to either side, at the level of that half's side edge: the top on the upper half, the foot on the lower (Paul 2026-12-29) */
+   * from the upper half to either side, at the ramp's top (Paul 2026-12-29; not from the lower half, Paul 2027-01-01) */
   rampEndOK(): boolean {
     const S = this.state, R = this.rampAt(S.x, S.y);
-    return !R || (R.part === 1 && S.d === R.r) || (R.part === 0 && S.d === (R.r + 2) % 4) || (S.d - R.r) % 2 !== 0;
+    return !R || (R.part === 1 && S.d === R.r) || (R.part === 0 && S.d === (R.r + 2) % 4) || (R.part === 1 && (S.d - R.r) % 2 !== 0);
   }
 
   /** apply an action to the state. Returns null when done, or a refusal {why, cells, dir?, spin?} and leaves the state

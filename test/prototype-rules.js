@@ -146,7 +146,7 @@ function slopeOK(x,y){
   return false;
 }
 // pick-up and put-down from a ramp only work from its ends: the upper half facing uphill, or the lower half facing downhill
-function rampEndOK(){const R=rampAt(S.x,S.y);return !R||(R.part===1&&S.d===R.r)||(R.part===0&&S.d===(R.r+2)%4)||(S.d-R.r)%2!==0} // ends, or either side (Paul 2026-12-29)
+function rampEndOK(){const R=rampAt(S.x,S.y);return !R||(R.part===1&&S.d===R.r)||(R.part===0&&S.d===(R.r+2)%4)||(R.part===1&&(S.d-R.r)%2!==0)} // ends, or either side of the upper half (Paul 2026-12-29, 2027-01-01)
 function act(a){
   const fx=S.x+DX[S.d],fy=S.y+DY[S.d];
   if(a==='fwd'||a==='back'){
@@ -172,7 +172,7 @@ function act(a){
     if(!inb(fx,fy))return{why:S.held?"Can't put it down off the edge":'Nothing in front',cells:[]};
     if(RAMP[fy][fx])return{why:S.held?"Can't put crates on a ramp":'Fixed ramps can\'t be lifted',cells:[[fx,fy]]};
     if(S.held&&rampAt(fx,fy))return{why:"Can't stack on a sloped top",cells:[[fx,fy]]};
-    if(!rampEndOK()&&!(S.held&&S.held.rg))return{why:S.held?'On a ramp, put down only from the ends or the sides':'On a ramp, pick up only from the ends or the sides',cells:[[fx,fy]]};
+    if(!rampEndOK()&&!(S.held&&S.held.rg))return{why:S.held?'On a ramp, put down only from the ends or the sides of the top half':'On a ramp, pick up only from the ends or the sides of the top half',cells:[[fx,fy]]};
     const base=baseNow(),st=S.g[fy][fx],h=st.length,lvl=base+S.fork;
     if(S.held){
       if(h<lvl&&S.fork&&h===lvl-1)S.fork--; // put down lowers the load first when that lets it land
