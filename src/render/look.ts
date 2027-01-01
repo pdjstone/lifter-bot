@@ -68,8 +68,20 @@ export function symbolPath(g: CanvasRenderingContext2D, s: number, kind: string)
   p.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](m + x * s, m + y * s));
   g.closePath();
 }
-function faceTex(base: string, sym?: string | null, rugged = false): THREE.CanvasTexture {
-  return canvasTex(['face', base, sym, rugged].join(), (g, s) => {
+function faceTex(base: string, sym?: string | null, rugged = false, hole: string | null = null): THREE.CanvasTexture {
+  return canvasTex(['face', base, sym, rugged, hole].join(), (g, s) => {
+    drawFace(g, s, base, sym, rugged);
+    if (hole) holePath(g, s, () => { g.fillStyle = hole; g.fill(); g.strokeStyle = shade(hole, -0.45); g.lineWidth = s * 0.025; g.stroke(); });
+  });
+}
+/** the unlit circle on top of the first box on a double pad, still waiting for its second (Paul 2027-01-01) */
+function holePath(g: CanvasRenderingContext2D, s: number, paint: () => void): void { g.beginPath(); g.arc(s / 2, s / 2, s * 0.27, 0, Math.PI * 2); paint(); }
+/** where a half-lit top glows: everywhere but that circle */
+function holeMask(): THREE.CanvasTexture {
+  return canvasTex('holemask', (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); holePath(g, s, () => { g.fillStyle = '#000'; g.fill(); }); });
+}
+function drawFace(g: CanvasRenderingContext2D, s: number, base: string, sym?: string | null, rugged = false): void {
+  {
     g.fillStyle = base; g.fillRect(0, 0, s, s);
     if (rugged) { // a flight case: a regular dimpled panel inside a darker edge trim, no panel line
       dimples(g, s, (x, y, r) => {
@@ -80,7 +92,7 @@ function faceTex(base: string, sym?: string | null, rugged = false): THREE.Canva
       g.strokeStyle = shade(base, -0.35); g.lineWidth = s * 0.07; g.strokeRect(s * 0.035, s * 0.035, s * 0.93, s * 0.93);
     } else { g.strokeStyle = LOOK.line; g.lineWidth = LOOK.lineW; g.strokeRect(s * .18, s * .18, s * .64, s * .64); }
     if (sym) { symbolPath(g, s, sym); g.fillStyle = shade(base, -0.8); g.fill(); } // a darker shade of the box's own colour
-  });
+  }
 }
 /** a small repeatable random sequence (so textures look the same every load) */
 function seeded(n: number): () => number { let a = n >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -148,7 +160,9 @@ export function usePalette(key: string): void {
   LOOK.crates = p.off; LOOK.cratesOn = p.on; LOOK.onGlow = p.glow; paletteVersion++;
 }
 
-export function crateMats(c: Pick<Crate, 'k' | 's' | 'rg'>, on: boolean): THREE.Material[] {
+/** a crate's materials: off its pad, on it (lit), or 'half': the first of the two a double pad needs, at half brightness
+ * with an unlit circle on top */
+export function crateMats(c: Pick<Crate, 'k' | 's' | 'rg'>, on: boolean | 'half'): THREE.Material[] {
   return M(['crate', c.k, c.s, on, !!c.rg, paletteVersion].join(), () => {
     const k = c.k || 0, rg = !!c.rg;
     const rough = (m: THREE.MeshStandardMaterial) => { if (rg) { m.bumpMap = ruggedBump(); m.bumpScale = 0.8; m.roughness = 0.75; } return m; };
@@ -162,6 +176,13 @@ export function crateMats(c: Pick<Crate, 'k' | 's' | 'rg'>, on: boolean): THREE.
     const [light, mid] = LOOK.cratesOn[k], ei = LOOK.onGlow;
     const lum = (c: string) => { const v = new THREE.Color(c); return 0.2126 * v.r + 0.7152 * v.g + 0.0722 * v.b; };
     const halo: Glow = { c: mid, i: Math.min(6, LOOK.bloom.halo / lum(mid)) };
+    if (on === 'half') {
+      const h: Glow = { c: halo.c, i: halo.i * 0.5 }, offMid = LOOK.crates[k][1];
+      const side = glow(rough(mat('#ffffff', { map: faceTex(mid, null, rg), emissive: mid, ei: ei * 0.5 })), h);
+      const top = glow(rough(mat('#ffffff', { map: faceTex(light, c.s, rg, shade(offMid, -0.35)), emissive: mid, ei: ei * 0.5 })), h);
+      top.emissiveMap = holeMask();
+      return [side, side, top, side, side, side];
+    }
     const side = glow(rough(mat('#ffffff', { map: faceTex(mid, null, rg), emissive: mid, ei })), halo), top = glow(rough(mat('#ffffff', { map: faceTex(light, c.s, rg), emissive: mid, ei })), halo);
     return [side, side, top, side, side, side];
   });
@@ -306,10 +327,12 @@ export function rampHalfModel(part: 0 | 1): THREE.Group {
 
 export function padModel(p: Pad): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
   const col = LOOK.pad[p.k || 0];
-  const t = canvasTex(['pad', p.s, col].join(), (g, s) => {
+  const t = canvasTex(['pad', p.s, col, p.n].join(), (g, s) => {
     g.clearRect(0, 0, s, s); g.strokeStyle = col; g.fillStyle = col; g.shadowColor = col; g.shadowBlur = 10;
     if (p.s) { symbolPath(g, s, p.s); g.fill(); } // the symbol, solid
-    g.beginPath(); g.lineWidth = s * (p.s ? .035 : .07); g.arc(s / 2, s / 2, s * (p.s ? .44 : .33), 0, 7); g.stroke();
+    // a double pad (two boxes stacked) has two concentric rings
+    const rings = p.n === 2 ? (p.s ? [.46, .39] : [.42, .26]) : [p.s ? .44 : .33];
+    for (const r of rings) { g.beginPath(); g.lineWidth = s * (p.s ? .035 : p.n === 2 ? .06 : .07); g.arc(s / 2, s / 2, s * r, 0, 7); g.stroke(); }
   });
   const material = glow(new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(1.35, 1.35, 1.35) }));
   const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92), material);

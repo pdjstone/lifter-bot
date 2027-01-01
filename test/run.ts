@@ -3,7 +3,8 @@
 // 2. random play: thousands of seeded random actions (with undos), comparing the whole state after each one.
 import { readFileSync, readdirSync } from 'node:fs';
 import { Game, parseSolution, type Action, type Level, type State } from '../src/core/rules.ts';
-import { toV1 } from '../src/core/format.ts';
+import { toV1, toV2 } from '../src/core/format.ts';
+import { encodeLevel, decodeLevel } from '../src/share.ts';
 import { loadPrototype, type ProtoState } from './prototype.ts';
 
 interface Known { file: string; best?: number; solutions: { moves: number; solution: string; source: string; proven: boolean }[] }
@@ -98,6 +99,16 @@ for (const [id, cell] of [['t-rugged', '3,1'], ['t-rugged-ramp', '3,1']]) {
   let refusedCore = false, refusedProto = false;
   for (const a of parseSolution(R.solution!)) { if (!G.do(a).ok) refusedCore = true; if (proto.act(a)) refusedProto = true; if (refusedCore || refusedProto) break; }
   if (!refusedCore || !refusedProto) fail(id, 'a plain box was dropped from a height', 'core', refusedCore, 'prototype', refusedProto);
+}
+// double pads: partway through the test level's solution one box sits on the double pad, which isn't filled yet; the
+// pad survives a share link and the v1/v2 round trip
+{
+  const D = levels.find(l => l.L.id === 't-double')!.L, G = new Game(D), pad = [...G.pads.values()].find(p => p.n === 2)!;
+  let half = false;
+  for (const a of parseSolution(D.solution!)) { G.do(a); if (G.padBoxes(pad) === 1 && !G.padOK(pad.x, pad.y)) half = true; }
+  if (!half || !G.won) fail('t-double', 'double pad never half filled, or not won', half, G.won);
+  const back = toV2(decodeLevel(encodeLevel(toV1(D))));
+  if (JSON.stringify(back.cells) !== JSON.stringify(toV2(toV1(D)).cells)) fail('t-double', 'share link lost the double pad', JSON.stringify(back.cells));
 }
 console.log(fails ? `\n${fails} failures` : '\nAll checks passed.');
 process.exit(fails ? 1 : 0);

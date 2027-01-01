@@ -7,7 +7,8 @@
 //   bot: cell index (enough bits for width×height) · facing 2
 //   then for each floor cell, row by row:
 //     occupied 1 — if 0, nothing else for this cell
-//     pad 1 — if 1: symbol 2 (0 plain, 1 arrow, 2 double arrow) · facing 2 (only with a symbol) · colour
+//     pad 1 — if 1: symbol 2 (0 plain, 1 arrow, 2 double arrow) · facing 2 (only with a symbol) · colour. A double pad
+//       (two boxes stacked) is symbol 3 followed by its own symbol 2 (older links have no 3)
 //     fixed ramp starting here 1 — if 1: uphill 2 (the upper half is the next cell uphill, as in the v1 format)
 //     stack height 3 (0–4), then each block from the bottom: kind 3 (wall, box, arrow box, double-arrow box,
 //       ramp box lower, ramp box upper) · facing 2 (all but wall and plain box) · colour (boxes). A rugged box is
@@ -19,7 +20,7 @@ import { N, floorSetOf } from './editor.ts';
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const VERSION = 1, VERSION_FINE_YAW = 2;
-const KINDS = ['w', 'c', 'a', 'b', 'l', 'h'], RUGGED = 6;
+const KINDS = ['w', 'c', 'a', 'b', 'l', 'h'], RUGGED = 6, DOUBLE = 3;
 const SYMS = [null, 'arrow', 'bar'];
 const bitsFor = (n: number) => Math.max(1, Math.ceil(Math.log2(n)));
 
@@ -48,7 +49,7 @@ export function encodeLevel(L: LevelV1): string {
     if (!st.length && !pad && !ramp) { o.put(0, 1); continue; }
     o.put(1, 1);
     o.put(pad ? 1 : 0, 1);
-    if (pad) { const s = SYMS.indexOf(pad[2] || null); o.put(s, 2); if (s) o.put((pad[3] || 0) & 3, 2); colour(pad[4] || 0); }
+    if (pad) { const s = SYMS.indexOf(pad[2] || null); if (pad[5] === 2) o.put(DOUBLE, 2); o.put(s, 2); if (s) o.put((pad[3] || 0) & 3, 2); colour(pad[4] || 0); }
     o.put(ramp ? 1 : 0, 1);
     if (ramp) o.put(ramp[2] & 3, 2);
     o.put(st.length, 3);
@@ -90,8 +91,9 @@ export function decodeLevel(code: string): LevelV1 {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (!on.has(x + ',' + y) || !r.get(1)) continue;
     if (r.get(1)) {
-      const s = r.get(2), d = s ? r.get(2) : 0, k = colour();
-      L.pads!.push(k ? [x, y, SYMS[s] ?? null, d, k] : s ? [x, y, SYMS[s] ?? null, d] : [x, y]);
+      let s = r.get(2); const dbl = s === DOUBLE; if (dbl) s = r.get(2);
+      const d = s ? r.get(2) : 0, k = colour();
+      L.pads!.push(dbl ? [x, y, SYMS[s] ?? null, d, k, 2] : k ? [x, y, SYMS[s] ?? null, d, k] : s ? [x, y, SYMS[s] ?? null, d] : [x, y]);
     }
     if (r.get(1)) L.ramps!.push([x, y, r.get(2)]);
     const n = r.get(3), st: string[] = [];

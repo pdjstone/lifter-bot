@@ -7,7 +7,7 @@ export const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
 /** default size of a level without w/h, and the largest a level can be */
 export const N = 10, MAXSIZE = 20, MAXH = 5;
 
-export type Tool = 'floor' | 'wall' | 'crate' | 'mark' | 'ramp' | 'lo' | 'hi' | 'bot' | 'spin' | 'colour' | 'rugged' | 'erase';
+export type Tool = 'floor' | 'wall' | 'crate' | 'mark' | 'ramp' | 'lo' | 'hi' | 'bot' | 'spin' | 'colour' | 'rugged' | 'double' | 'erase';
 /** tools that place something facing the editor's direction (R turns it) */
 export const DIRTOOLS: Tool[] = ['mark', 'lo', 'hi', 'ramp', 'bot'];
 /** tools that, used on the side of a stack, place in the cell beside it */
@@ -139,6 +139,12 @@ export function applyTool(L: LevelV1, tool: Tool, dir: number, x: number, y: num
     const li = layer != null && layer < st.length ? layer : st.length - 1, lc = st[li];
     if (lc && lc !== 'w') { st[li] = isRg(lc) ? noRg(lc) : lc + 'r'; note = isRg(lc) ? 'Plain box: it can only be put down at its own level' : 'Rugged box: it can be dropped from a height'; }
     else err = 'Only boxes can be rugged';
+  } else if (t === 'double') {
+    // turns a pad into a double pad (two concentric rings: two of its boxes stacked on it), or single again
+    const pad = L.pads.find(p => p[0] === x && p[1] === y);
+    if (!pad) err = 'Put a pad here first';
+    else if (pad[5] === 2) { pad.length = 5; if (!pad[4]) { pad.length = 4; if (!pad[2]) pad.length = 2; } note = 'Single pad: one box'; }
+    else { pad[2] = pad[2] || null; pad[3] = pad[3] || 0; pad[4] = pad[4] || 0; pad[5] = 2; note = 'Double pad: two of its boxes stacked on it'; }
   } else if (t === 'floor') {
     if (fl.has(k)) {
       if (st.length || ri >= 0 || botHere) err = 'Clear this cell before removing its floor';

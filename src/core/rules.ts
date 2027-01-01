@@ -39,7 +39,7 @@ export interface State {
   g: Item[][][];
   moves: number;
 }
-export interface Pad { x: number; y: number; s: Sym | null; r: number; k: number }
+export interface Pad { x: number; y: number; s: Sym | null; r: number; k: number; n: 1 | 2 } // n 2: a double pad, two such boxes stacked
 export interface RampCell { r: number; part: 0 | 1; b: number; crate: boolean }
 export type Cell = [number, number];
 export interface Refusal { why: string; cells: Cell[]; dir?: number; spin?: number }
@@ -101,8 +101,8 @@ export class Game {
     for (const key in level.cells) {
       const [x, y] = key.split(',').map(Number);
       for (const c of level.cells[key]) if (c.startsWith('p:')) {
-        const t = decodeCell(c.slice(2), -1) as Crate;
-        this.pads.set(key, { x, y, s: t.s, r: t.r, k: t.k });
+        const code = c.slice(2), dbl = code.endsWith('d'), t = decodeCell(dbl ? code.slice(0, -1) : code, -1) as Crate;
+        this.pads.set(key, { x, y, s: t.s, r: t.r, k: t.k, n: dbl ? 2 : 1 });
       }
     }
     this.reset();
@@ -353,11 +353,20 @@ export class Game {
   /** a pad is filled when the lowest non-wall item on its cell is a crate of its colour and its symbol: a plain pad
    * takes only a plain crate (Paul 2026-12-21), a symbol pad that symbol in its orientation ('bar' accepts 180°) */
   padOK(x: number, y: number): boolean {
-    const pad = this.pads.get(x + ',' + y), st = this.state.g[y][x];
-    let b = 0;
+    const pad = this.pads.get(x + ',' + y);
+    return !!pad && this.padBoxes(pad) === pad.n;
+  }
+  /** how many boxes in a row from the bottom of a pad's cell (above its walls) suit it, up to what it needs: a double
+   * pad (Paul 2027-01-01) wants two of the same stacked. One on a double pad is half done (it glows at half brightness). */
+  padBoxes(pad: Pad): number {
+    const st = this.state.g[pad.y][pad.x];
+    let b = 0, n = 0;
     while (st[b] === 'w') b++;
-    const c = st[b];
-    if (!pad || !isCrate(c) || c.ramp || (c.k || 0) !== pad.k) return false;
+    while (n < pad.n && this.suits(pad, st[b + n])) n++;
+    return n;
+  }
+  suits(pad: Pad, c: Item | undefined): boolean {
+    if (!isCrate(c) || c.ramp || (c.k || 0) !== pad.k) return false;
     if (!pad.s) return !c.s;
     return c.s === pad.s && (pad.s === 'bar' ? c.r % 2 === pad.r % 2 : c.r === pad.r);
   }

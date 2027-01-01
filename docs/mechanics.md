@@ -51,3 +51,7 @@ Agreed rules for the prototype (December 2026).
 ## Colours
 
 - Crates and pads come in four colours: orange (default), blue, pink and teal. A crate fills a pad only if the colours match, and the symbol and orientation too where the pad has one (Paul, 2026-12-14). The editor's Colour tool cycles the top crate of a cell, or else its pad. Ramp crates have no colour.
+
+## Double pads
+- A double pad (two concentric rings) needs two boxes of its colour (and symbol, if it has one) stacked on it (Paul, 2027-01-01). It counts as one pad.
+- With only the first box on it, that box glows at half brightness and shows an unlit circle on its top, where the second goes. When both are on, both light fully, and at the end the top one opens.

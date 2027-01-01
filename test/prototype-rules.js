@@ -36,8 +36,9 @@ let level=fromLegacy(LEVEL);
 try{const t=localStorage.getItem(LSKEY);if(t)level=JSON.parse(t)}catch(e){}
 let padSet,PADS;
 const isCrate=t=>typeof t==='object';
-function padOK(x,y){const pad=PADS.get(x+','+y),st=S.g[y][x];let b=0;while(st[b]==='w')b++;const c=st[b];
-  if(!pad||!isCrate(c)||c.ramp||(c.k||0)!==pad.k)return false;if(!pad.s)return !c.s;return c.s===pad.s&&(pad.s==='bar'?c.r%2===pad.r%2:c.r===pad.r)}
+const suits=(pad,c)=>{if(!isCrate(c)||c.ramp||(c.k||0)!==pad.k)return false;if(!pad.s)return !c.s;return c.s===pad.s&&(pad.s==='bar'?c.r%2===pad.r%2:c.r===pad.r)};
+function padBoxes(pad,x,y){const st=S.g[y][x];let b=0,n=0;while(st[b]==='w')b++;while(n<pad.n&&suits(pad,st[b+n]))n++;return n} // a double pad (n 2) wants two stacked
+function padOK(x,y){const pad=PADS.get(x+','+y);return !!pad&&padBoxes(pad,x,y)===pad.n}
 const ing=(x,y)=>x>=0&&y>=0&&x<GW&&y<GH;
 const inb=(x,y)=>ing(x,y)&&(!FLOOR||FLOOR.has(x+','+y)); // on a floor tile; holes count as the edge
 function floorSetOf(L){const w=L.w||N,h=L.h||N,f=new Set();for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(!L.floor||(L.floor[y]||'')[x]==='#')f.add(x+','+y);return f}
@@ -55,7 +56,7 @@ function reset(){
   RAMP=[...Array(GH)].map(()=>Array(GW).fill(null));
   for(const[x,y,r]of level.ramps){if(!ing(x,y))continue;const b=S.g[y][x].length;RAMP[y][x]={r,part:0,b};if(ing(x+DX[r],y+DY[r]))RAMP[y+DY[r]][x+DX[r]]={r,part:1,b}}
   padSet=new Set(level.pads.map(p=>p[0]+','+p[1]));
-  PADS=new Map(level.pads.map(p=>[p[0]+','+p[1],{s:p[2]||null,r:p[3]||0,k:p[4]||0}]));
+  PADS=new Map(level.pads.map(p=>[p[0]+','+p[1],{s:p[2]||null,r:p[3]||0,k:p[4]||0,n:p[5]===2?2:1}]));
   EXT=null; /* the board's size is worked out afresh for each level start */
   hist=[];rec=[];vis={x:S.x,y:S.y,ang:S.ang,fork:S.fork};say('');hud();
   document.body.classList.toggle('nolift',!!level.noLift);  $('liftOpt').checked=!level.noLift;$('tipIn').value=level.tip||'';$('liftBtn').disabled=!!level.noLift;$('liftBtn').style.visibility=level.noLift?'hidden':'';$('liftBtn').title=level.noLift?'Raise/Lower is turned off in this level':'';
@@ -724,8 +725,9 @@ function hcost(){
   const cs=[];for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)for(const c of S.g[y][x])if(isCrate(c)&&!c.ramp)cs.push([x,y,c,2]);
   if(S.held&&!S.held.ramp)cs.push([S.x+DX[S.d],S.y+DY[S.d],S.held,1]);
   const C=[]; // every pad, so the bound changes by at most one per move: a crate already filling a pad costs nothing there
-  for(const k of padSet){const[px,py]=k.split(',').map(Number),pad=PADS.get(k),st=S.g[py][px];let w=0;while(st[w]==='w')w++;const on=padOK(px,py)?st[w]:null;
-    const D=hFar&&padDist.get(k);C.push(cs.map(([x,y,c,b])=>c===on?0:(pad.s?c.s!==pad.s:!!c.s)||(c.k||0)!==pad.k?1e6:b+(D?D[(y+1)*(GW+2)+x+1]:0)))}
+  for(const k of padSet){const[px,py]=k.split(',').map(Number),pad=PADS.get(k),st=S.g[py][px];let w=0;while(st[w]==='w')w++;const m=padBoxes(pad,px,py);
+    const D=hFar&&padDist.get(k);for(let i=0;i<pad.n;i++){const on=i<m?st[w+i]:null; // a double pad needs two crates: a row for each
+      C.push(cs.map(([x,y,c,b])=>c===on?0:(pad.s?c.s!==pad.s:!!c.s)||(c.k||0)!==pad.k?1e6:b+(D?D[(y+1)*(GW+2)+x+1]:0)))}}
   if(!C.length)return 0;if(C.length>cs.length)return Infinity;
   const h=assignCost(C);return h>=1e6?Infinity:h} // each unfilled pad gets a different crate
 function assignCost(a){ // Hungarian algorithm: cheapest way to give each row (pad) its own column (crate); rows <= columns

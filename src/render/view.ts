@@ -341,8 +341,10 @@ export class View {
   /** crates on their pads turn yellow; the pads under them glow brighter */
   /** boxes lit on their pads now (to see which have just landed) */
   private litIds = new Set<number>();
+  /** first boxes on double pads, half lit */
+  private halfIds = new Set<number>();
   refreshPads(flicker = true): number {
-    const g = this.g, S = g.state, lit = new Set<number>();
+    const g = this.g, S = g.state, lit = new Set<number>(), half = new Set<number>();
     // every crate starts unlit (a carried one keeps writing the bot's stencil value); those on their pads light up below
     for (const [id, m] of this.crates) if (m.userData.box) m.userData.box.material = stencilAll(crateMats(this.crateById(id), false), S.held?.id === id ? BOT_STENCIL : 0);
     let n = 0;
@@ -350,28 +352,36 @@ export class View {
       const p: Pad = pm.userData.pad, st = S.g[p.y][p.x];
       let b = 0; while (st[b] === 'w') b++;
       pm.position.set(this.wx(p.x), b * HU + 0.004, this.wz(p.y));
-      const ok = g.padOK(p.x, p.y);
-      const c = st[b];
-      if (ok && isCrate(c)) {
-        n++; lit.add(c.id);
+      const have = g.padBoxes(p), ok = have === p.n;
+      if (ok) n++;
+      pm.userData.ok = ok;
+      if (!ok && have) { // the first of a double pad's two: half bright, with an unlit circle on top for the second
+        const c = st[b] as Crate, box = this.crates.get(c.id)!.userData.box as THREE.Mesh | undefined;
+        half.add(c.id);
+        if (box) { this.fx = this.fx.filter(f => f.kind !== 'flicker' || f.id !== c.id); box.material = stencilAll(crateMats(c, 'half'), 0); }
+        continue;
+      }
+      for (let i = 0; ok && i < p.n; i++) {
+        const c = st[b + i] as Crate;
+        lit.add(c.id);
         const m = this.crates.get(c.id)!, box = m.userData.box as THREE.Mesh | undefined;
         if (!box) continue;
         box.material = stencilAll(crateMats(c, true), 0);
-        // just landed: fade in quickly, now and then flicker on (its own copy of the lit materials, so only this box changes)
-        if (flicker && !this.litIds.has(c.id) && !this.fx.some(f => f.kind === 'flicker' && f.id === c.id && !f.out)) {
+        // just landed: fade in quickly, now and then flicker on (its own copy of the lit materials, so only this box
+        // changes). The first box on a double pad was already half lit: it just brightens
+        if (flicker && !this.litIds.has(c.id) && !this.halfIds.has(c.id) && !this.fx.some(f => f.kind === 'flicker' && f.id === c.id && !f.out)) {
           this.fx = this.fx.filter(f => f.kind !== 'flicker' || f.id !== c.id);
           if (Math.random() < 1 / FLICKER_ODDS) { const { steps, dur } = flickerSteps(); this.glowFx(c, false, 0, dur, t => flickerAt(steps, t)); }
           else this.glowFx(c, false, 0, FADE_IN, t => Math.min(1, t / FADE_IN));
         }
       }
-      pm.userData.ok = ok;
     }
     // a box that left its pad mid-flicker stops flickering (and one back on its pad stops fading out)
     this.fx = this.fx.filter(f => f.kind !== 'flicker' || (f.out ? !lit.has(f.id) && f.ref === (S.held?.id === f.id ? BOT_STENCIL : 0) : lit.has(f.id)));
     // just taken off its pad: fade out, a little slower than it came on
-    if (flicker) for (const id of this.litIds) if (!lit.has(id) && this.crates.get(id)?.userData.box)
+    if (flicker) for (const id of this.litIds) if (!lit.has(id) && !half.has(id) && this.crates.get(id)?.userData.box)
       this.glowFx(this.crateById(id), true, S.held?.id === id ? BOT_STENCIL : 0, FADE_OUT, fadeOut);
-    this.litIds = lit;
+    this.litIds = lit; this.halfIds = half;
     return n;
   }
   /** a box's glow coming on (or going off), as level(ms) from 0 to 1, drawn with its own copy of the lit materials */
@@ -548,7 +558,7 @@ export class View {
     for (const pm of this.padMeshes) {
       const p: Pad = pm.userData.pad, st = S.g[p.y][p.x];
       let b = 0; while (st[b] === 'w') b++;
-      const c = st[b];
+      const c = st[b + p.n - 1]; // on a double pad the top one opens
       if (!isCrate(c) || c.ramp) continue;
       found.push({ c, m: this.crates.get(c.id)! });
     }

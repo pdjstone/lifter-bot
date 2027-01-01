@@ -8,10 +8,10 @@
 // 1 E, 2 S, 3 W; for ramps, uphill); a crate's colour is an optional digit after that (0 orange, 1 blue, 2 pink, 3 teal);
 // a trailing r makes any box rugged (c1r, a13r, l2r): it can be put down from a height and drops onto what's below.
 // A pad sits on the walls of its cell, before any crates: ["w","p:a12","c"] is a pink arrow pad facing E on a wall,
-// with an orange crate on it. "solution" is a shortest known solution as actions FBLRGTUD (see rules.ts ACODE).
+// with an orange crate on it. A trailing d makes a double pad (p:c1d): it needs two of those crates stacked on it. "solution" is a shortest known solution as actions FBLRGTUD (see rules.ts ACODE).
 //
 // Version 1 (the prototype's) kept fixed ramps in "ramps":[[x,y,dir]] (the lower cell; the upper is next to it
-// uphill, at the same height) and pads in "pads":[[x,y,symbol?,dir?,colour?]]. toV2 converts it; toV1 converts back
+// uphill, at the same height) and pads in "pads":[[x,y,symbol?,dir?,colour?,count?]] (count 2 for a double pad). toV2 converts it; toV1 converts back
 // for the prototype while it's still in use.
 import { DX, DY } from './rules.ts';
 
@@ -39,7 +39,7 @@ export interface LevelV1 {
   bot: [number, number, number];
   cells: Record<string, string[]>;
   ramps?: [number, number, number][];
-  pads?: [number, number, (string | null)?, number?, number?][];
+  pads?: [number, number, (string | null)?, number?, number?, number?][];
   noLift?: boolean;
   yaw?: number;
   tip?: string;
@@ -83,11 +83,11 @@ export function toV2(L: Level | LevelV1): Level {
     if (up.length !== b || up.some(c => c !== 'w')) throw new Error(`Ramp at ${x},${y}: its upper cell ${ux},${uy} isn't ${b} walls high`);
     up.push('H' + r);
   }
-  for (const [x, y, s, r, k] of L.pads || []) {
+  for (const [x, y, s, r, k, n] of L.pads || []) {
     const st = at(x, y);
     let i = 0; while (st[i] === 'w') i++;
     const crate = s ? SYM_CODE[s] + (r || 0) + (k ? k : '') : 'c' + (k ? k : '');
-    st.splice(i, 0, 'p:' + crate);
+    st.splice(i, 0, 'p:' + crate + (n === 2 ? 'd' : ''));
   }
   const { ramps, pads, ...rest } = L;
   return ordered({ ...rest, v: 2, cells: sortCells(cells) }) as unknown as Level;
@@ -103,8 +103,10 @@ export function toV1(L: Level): LevelV1 {
     const [x, y] = k.split(',').map(Number), st: string[] = [];
     for (const c of L.cells[k]) {
       if (c.startsWith('p:')) {
-        const p = c.slice(2), k2 = (n: number) => +(p[n] || 0);
-        pads.push(p[0] === 'c' ? [x, y, null, 0, k2(1)] : [x, y, CODE_SYM[p[0]], +p[1], k2(2)]);
+        const dbl = c.endsWith('d'), p = c.slice(2, dbl ? -1 : undefined), k2 = (n: number) => +(p[n] || 0);
+        const pad: NonNullable<LevelV1['pads']>[number] = p[0] === 'c' ? [x, y, null, 0, k2(1)] : [x, y, CODE_SYM[p[0]], +p[1], k2(2)];
+        if (dbl) pad.push(2);
+        pads.push(pad);
       } else if (/^[LH]\d$/.test(c)) halves.set(k, { part: c[0] as 'L' | 'H', r: +c[1], b: st.length });
       else st.push(c);
     }
