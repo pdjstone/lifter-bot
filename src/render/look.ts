@@ -71,14 +71,19 @@ export function symbolPath(g: CanvasRenderingContext2D, s: number, kind: string)
 function faceTex(base: string, sym?: string | null, rugged = false, hole: string | null = null): THREE.CanvasTexture {
   return canvasTex(['face', base, sym, rugged, hole].join(), (g, s) => {
     drawFace(g, s, base, sym, rugged);
-    if (hole) holePath(g, s, () => { g.fillStyle = hole; g.fill(); g.strokeStyle = shade(hole, -0.45); g.lineWidth = s * 0.025; g.stroke(); });
+    if (hole) { const [hc, rc] = hole.split('|'); holePath(g, s, () => { g.fillStyle = hc; g.fill(); }); holeRing(g, s, () => { g.strokeStyle = rc || base; g.stroke(); }); }
   });
 }
 /** the unlit circle on top of the first box on a double pad, still waiting for its second (Paul 2027-01-01) */
 function holePath(g: CanvasRenderingContext2D, s: number, paint: () => void): void { g.beginPath(); g.arc(s / 2, s / 2, s * 0.27, 0, Math.PI * 2); paint(); }
-/** where a half-lit top glows: everywhere but that circle */
+/** the fully lit ring round it (Paul 2027-01-01) */
+function holeRing(g: CanvasRenderingContext2D, s: number, paint: () => void): void { g.beginPath(); g.lineWidth = s * 0.05; g.arc(s / 2, s / 2, s * 0.295, 0, Math.PI * 2); paint(); }
+/** how a half-lit top glows: half bright (#bcbcbc is half in linear light), the circle dark, the ring round it full */
 function holeMask(): THREE.CanvasTexture {
-  return canvasTex('holemask', (g, s) => { g.fillStyle = '#fff'; g.fillRect(0, 0, s, s); holePath(g, s, () => { g.fillStyle = '#000'; g.fill(); }); });
+  return canvasTex('holemask2', (g, s) => {
+    g.fillStyle = '#bcbcbc'; g.fillRect(0, 0, s, s);
+    holePath(g, s, () => { g.fillStyle = '#000'; g.fill(); }); holeRing(g, s, () => { g.strokeStyle = '#fff'; g.stroke(); });
+  });
 }
 function drawFace(g: CanvasRenderingContext2D, s: number, base: string, sym?: string | null, rugged = false): void {
   {
@@ -179,7 +184,7 @@ export function crateMats(c: Pick<Crate, 'k' | 's' | 'rg'>, on: boolean | 'half'
     if (on === 'half') {
       const h: Glow = { c: halo.c, i: halo.i * 0.5 }, offMid = LOOK.crates[k][1];
       const side = glow(rough(mat('#ffffff', { map: faceTex(mid, null, rg), emissive: mid, ei: ei * 0.5 })), h);
-      const top = glow(rough(mat('#ffffff', { map: faceTex(light, c.s, rg, shade(offMid, -0.35)), emissive: mid, ei: ei * 0.5 })), h);
+      const top = glow(rough(mat('#ffffff', { map: faceTex(shade(light, -0.3), c.s, rg, shade(offMid, -0.35) + '|' + shade(light, 0.5)), emissive: mid, ei })), h); // (halved by its emissive map)
       top.emissiveMap = holeMask();
       return [side, side, top, side, side, side];
     }
