@@ -97,9 +97,8 @@ export function decodeLevel(code: string): LevelV1 {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (!on.has(x + ',' + y) || !r.get(1)) continue;
     if (r.get(1)) {
-      let s = r.get(2), z: number | undefined;
-      if (s === DOUBLE) { s = r.get(2); if (s === DOUBLE) { z = r.get(3); s = r.get(2); } }
-      const dbl = s === DOUBLE; if (dbl) s = r.get(2);
+      let s = r.get(2), z: number | undefined, dbl = false;
+      if (s === DOUBLE) { s = r.get(2); if (s === DOUBLE) { z = r.get(3); s = r.get(2); if (s === DOUBLE) { dbl = true; s = r.get(2); } } else dbl = true; }
       const d = s ? r.get(2) : 0, k = colour();
       L.pads!.push(z != null ? [x, y, SYMS[s] ?? null, d, k, dbl ? 2 : 1, z] : dbl ? [x, y, SYMS[s] ?? null, d, k, 2] : k ? [x, y, SYMS[s] ?? null, d, k] : s ? [x, y, SYMS[s] ?? null, d] : [x, y]);
     }
