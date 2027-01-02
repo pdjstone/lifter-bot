@@ -249,7 +249,8 @@ export class Game {
     return list.filter(([x, y]) => {
       const R = this.rampAt(x, y);
       if (!R0 && R && R.part === 0 && R.b === S.z && (x - S.x) * DX[R.r] + (y - S.y) * DY[R.r] === 1) return R.b > z + S.fork;
-      return this.blocksLoad(x, y, z + S.fork);
+      // a load swung from a ramp's slope can't swing into an empty slot (it's not at a level there; Paul 2027-01-02)
+      return R0 ? this.loadH(x, y) > z + S.fork : this.blocksLoad(x, y, z + S.fork);
     });
   }
 
@@ -308,7 +309,12 @@ export class Game {
       if (S.held && this.rampEndOK() && this.slotAt(fx, fy, into) && !this.slotAt(fx, fy, into - 1)) {
         S.g[fy][fx][into] = S.held; S.held = null; return null;
       }
-      if (S.held && this.slotAt(fx, fy, into)) return { why: 'too-high-to-drop', cells: [[fx, fy]] }; // the slot below is empty
+      if (S.held && this.slotAt(fx, fy, into)) {
+        // the slot below is empty too: a rugged box drops down through the empty slots (Paul 2027-01-02), a plain one can't
+        if (!S.held.rg || !this.rampEndOK()) return { why: 'too-high-to-drop', cells: [[fx, fy]] };
+        let j = into; while (this.slotAt(fx, fy, j - 1)) j--;
+        S.g[fy][fx][j] = S.held; S.held = null; return null;
+      }
       if (!S.held && this.rampEndOK()) { // pull a box out from under the terrain above it, which stays put
         const base = this.baseNow(), st = S.g[fy][fx], t = st[st.length - 1], topIn = isCrate(t) && st.length - 1 - base >= 0 && st.length - 1 - base <= MAXF;
         const slot = topIn ? -1 : this.slotCrate(fx, fy, base);
