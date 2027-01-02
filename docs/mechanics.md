@@ -25,6 +25,7 @@ Agreed rules for the prototype (December 2026).
 - A load at ramp-foot height can only be over the lower half of a ramp from the front, facing uphill. From the side, or swinging over it in a turn, it must be raised (Paul, 2026-12-13).
 - Carrying a load up or down a ramp never needs raise/lower; the load follows the slope.
 - Fixed ramps are terrain; crates can't be placed on them.
+- Spacers (Paul 2027-01-02): the editor's Spacer block is an empty space in a stack, so walls and fixed ramps can sit on top of nothing. It works like the slot a box leaves when pulled out from under a wall: a box can go into it, the bot can drive under a gap two high, and it isn't drawn in play. A spacer left on top of a stack is ignored in play. A box, pad or bot start can't sit directly on a spacer.
 
 ## Crate orientation and pads
 - Crates track rotation, which changes only by turning while carrying.

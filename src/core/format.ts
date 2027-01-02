@@ -6,6 +6,8 @@
 // Cell codes: w wall · c crate · aR arrow crate · bR double-arrow crate · lR / hR movable ramp crate, lower / upper
 // piece · LR / HR fixed ramp, lower / upper half · p:<crate code> pad that needs that crate. R is a direction (0 N,
 // 1 E, 2 S, 3 W; for ramps, uphill); a crate's colour is an optional digit after that (0 orange, 1 blue, 2 pink, 3 teal);
+// e is an empty space (a spacer in the editor, or a slot a box was pulled out of): walls, fixed ramps or a box slot
+// can sit on it, and a box can go into it in play. Spacers left on top of a stack are dropped for play.
 // a trailing r makes any box rugged (c1r, a13r, l2r): it can be put down from a height and drops onto what's below.
 // A pad sits on the walls of its cell, before any crates: ["w","p:a12","c"] is a pink arrow pad facing E on a wall,
 // with an orange crate on it. A trailing d makes a double pad (p:c1d): it needs two of those crates stacked on it. "solution" is a shortest known solution as actions FBLRGTUD (see rules.ts ACODE).
@@ -67,10 +69,11 @@ function sortCells(cells: Record<string, string[]>): Record<string, string[]> {
 export function isV1(L: Level | LevelV1): L is LevelV1 { return L.v !== 2; }
 
 /** any level (v1 or v2) as v2 */
-export function toV2(L: Level | LevelV1): Level {
+export function toV2(L: Level | LevelV1, keepTopSpacers = false): Level {
   if (!isV1(L)) return L;
   const cells: Record<string, string[]> = {};
-  for (const k in L.cells) cells[k] = [...L.cells[k]];
+  // spacers ('e', the editor's empty space that walls or ramps can sit on) left on top of a stack mean nothing in play
+  for (const k in L.cells) { const st = [...L.cells[k]]; if (!keepTopSpacers) while (st[st.length - 1] === 'e') st.pop(); if (st.length) cells[k] = st; }
   const at = (x: number, y: number) => (cells[x + ',' + y] ||= []);
   const w = L.w || 10, h = L.h || 10, inGrid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h;
   for (const [x, y, r] of L.ramps || []) {
@@ -80,12 +83,12 @@ export function toV2(L: Level | LevelV1): Level {
     if (!inGrid(ux, uy)) continue;
     const up = at(ux, uy);
     // v1 puts the upper half at the lower half's height, whatever is under it
-    if (up.length !== b || up.some(c => c !== 'w')) throw new Error(`Ramp at ${x},${y}: its upper cell ${ux},${uy} isn't ${b} walls high`);
+    if (up.length !== b || up.some(c => c !== 'w' && c !== 'e')) throw new Error(`Ramp at ${x},${y}: its upper cell ${ux},${uy} isn't ${b} walls high`);
     up.push('H' + r);
   }
   for (const [x, y, s, r, k, n] of L.pads || []) {
     const st = at(x, y);
-    let i = 0; while (st[i] === 'w') i++;
+    let i = 0; while (st[i] === 'w' || st[i] === 'e') i++;
     const crate = s ? SYM_CODE[s] + (r || 0) + (k ? k : '') : 'c' + (k ? k : '');
     st.splice(i, 0, 'p:' + crate + (n === 2 ? 'd' : ''));
   }

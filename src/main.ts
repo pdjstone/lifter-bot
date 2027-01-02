@@ -403,7 +403,7 @@ function setMode(m: Mode): void {
   mode = m;
   setReplaying(false); watchLabel(false);
   document.body.classList.toggle('editing', m === 'edit');
-  view.noBlink = m === 'edit';
+  view.noBlink = view.showSpacers = m === 'edit';
   document.body.classList.toggle('mine', m === 'mine');
   document.body.classList.toggle('shared', m === 'shared');
   paintable();
@@ -433,7 +433,7 @@ function saveMine(): void {
 /** show the level being edited (after every change) */
 function showMine(keepView = true): boolean {
   let g: Game;
-  try { g = new Game(toV2(mine)); } catch (e) { say(String((e as Error).message || e), true); return false; }
+  try { g = new Game(toV2(mine, true)); } catch (e) { say(String((e as Error).message || e), true); return false; }
   game = g; view.load(game, keepView); won = false; queued = null; busy = false;
   view.setGhosts(tool === 'floor' ? 4 : 0);
   $<HTMLInputElement>('liftOpt').checked = !mine.noLift;

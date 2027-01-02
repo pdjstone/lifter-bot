@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { DX, DY, isCrate, type Action, type Crate, type Game, type Pad, type Refusal, type Result } from '../core/rules.ts';
-import { ARM_X, HU, BOT_STENCIL, LOOK, canvasTex, type Glow, crateModel, crateMats, floorTile, ARM_STOW, wallModel, rampHalfModel, padModel, botModel, crateBurst, type Burst, type Bot } from './look.ts';
+import { ARM_X, HU, BOT_STENCIL, LOOK, canvasTex, type Glow, crateModel, crateMats, floorTile, ARM_STOW, wallModel, spacerModel, rampHalfModel, padModel, botModel, crateBurst, type Burst, type Bot } from './look.ts';
 
 const EL = Math.PI / 6; // 30° camera elevation: 2:1 isometric
 const ease = (t: number) => (t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -148,6 +148,8 @@ export class View {
   relax = false;
   /** no blinking (while the level is being edited) */
   noBlink = false;
+  /** the editor is open: draw spacer blocks (empty slots in the level), which are invisible in play */
+  showSpacers = false;
   /** the arms: 0 slid out in front (carrying), 1 stowed along the bot's sides; eases towards stowTo each frame */
   stow = 1;
   stowTo = 1;
@@ -259,6 +261,10 @@ export class View {
         i += n;
       }
     }
+    if (this.showSpacers) for (let y = 0; y < game.h; y++) for (let x = 0; x < game.w; x++) S.g[y][x].forEach((t, i) => {
+      if (t !== 'e') return;
+      const m = spacerModel(); m.position.x = this.wx(x); m.position.y += i * HU; m.position.z = this.wz(y); world.add(m);
+    });
     // fixed ramp halves never move either
     for (let y = 0; y < game.h; y++) for (let x = 0; x < game.w; x++) S.g[y][x].forEach((t, i) => {
       if (typeof t !== 'string' || t === 'w' || t === 'e') return;

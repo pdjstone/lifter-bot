@@ -251,6 +251,15 @@ export function floorTile(): THREE.Group {
   return g;
 }
 
+/** the editor's spacer block: an empty space that walls, ramps or a box slot sit on. Only drawn in the editor, as a
+ * faint see-through block with dashed edges, so it can be clicked (it isn't there in play) */
+export function spacerModel(): THREE.Group {
+  const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.96, HU * 0.96, 0.96);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#4fd6e6', transparent: true, opacity: 0.08, depthWrite: false, toneMapped: false }));
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineDashedMaterial({ color: '#4fd6e6', dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.7, toneMapped: false }));
+  e.computeLineDistances(); e.raycast = () => {};
+  g.add(m, e); g.position.y = HU / 2; return g;
+}
 /** a column of n wall blocks. same: which neighbours' walls end at the same height (bits 1 north, 2 east, 4 south,
  * 8 west; 16 NE, 32 SE, 64 SW, 128 NW), so the cyan trim traces the outline of the whole wall top at that level.
  * occ[j]: which neighbours have a wall at the column's block j (same bits), so a face only shows a corner line at
