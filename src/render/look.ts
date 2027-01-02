@@ -251,6 +251,18 @@ export function floorTile(): THREE.Group {
   return g;
 }
 
+/** how thick a platform is: the floor's thickness */
+export const PLATE = 0.16;
+/** a platform wall: a thin plate, floor thick, whose top is at a wall's height, with space under it */
+export function platformModel(): THREE.Group {
+  const g = new THREE.Group(), top = mesh(rbox(0.98, PLATE, 0.98, 0.01), M('platform', () => mat('#ffffff', {
+    map: canvasTex('platform', (c, s) => { c.fillStyle = LOOK.floor; c.fillRect(0, 0, s, s); c.strokeStyle = '#0b0e15'; c.lineWidth = 6; c.strokeRect(3, 3, s - 6, s - 6); }),
+    emap: canvasTex('platformE', (c, s) => { c.fillStyle = '#000'; c.fillRect(0, 0, s, s); c.strokeStyle = '#1b8f98'; c.lineWidth = 5; c.strokeRect(4, 4, s - 8, s - 8); }),
+    emissive: '#ffffff', ei: 0.6, rough: 0.5, metal: 0.4,
+  })));
+  top.position.y = HU - PLATE / 2; g.add(top);
+  return g;
+}
 /** the editor's spacer block: an empty space that walls, ramps or a box slot sit on. Only drawn in the editor, as a
  * faint see-through block with dashed edges, so it can be clicked (it isn't there in play) */
 export function spacerModel(): THREE.Group {
@@ -327,11 +339,16 @@ export function wallModel(n: number, same = 0, occ: number[] = []): THREE.Group 
 
 /** half of a fixed ramp (part 0 lower, 1 upper), one cell, rising north: a whole ramp is two cells long and one
  * block high */
-export function rampHalfModel(part: 0 | 1): THREE.Group {
-  const g = new THREE.Group(), h0 = part * HU / 2;
-  const prof: [number, number][] = part ? [[-.5, 0], [.5, 0], [.5, HU], [-.5, HU / 2]] : [[-.5, 0], [.5, 0], [.5, HU / 2]];
-  g.add(prism(prof.map(([a, u]) => [a * 0.999, u]), 0.98, M('ramp', () => mat(LOOK.ramp, { rough: 0.7, metal: 0.5 }))));
-  const ang = Math.atan2(HU, 2), sm = M('stripe', () => glow(mat(LOOK.stripe, { emissive: LOOK.stripe, ei: 1.2 })));
+export function rampHalfModel(part: 0 | 1, platform = false): THREE.Group {
+  const g = new THREE.Group(), h0 = part * HU / 2, ang = Math.atan2(HU, 2), rm = M('ramp', () => mat(LOOK.ramp, { rough: 0.7, metal: 0.5 }));
+  if (platform) { // a platform ramp: just a plate, floor thick, along the slope
+    const len = Math.hypot(1, HU / 2), t = PLATE, plate = mesh(new THREE.BoxGeometry(0.98, t, len * 0.999), rm);
+    plate.position.set(0, h0 + HU / 4 - t / 2 / Math.cos(ang), 0); plate.rotation.x = ang; g.add(plate);
+  } else {
+    const prof: [number, number][] = part ? [[-.5, 0], [.5, 0], [.5, HU], [-.5, HU / 2]] : [[-.5, 0], [.5, 0], [.5, HU / 2]];
+    g.add(prism(prof.map(([a, u]) => [a * 0.999, u]), 0.98, rm));
+  }
+  const sm = M('stripe', () => glow(mat(LOOK.stripe, { emissive: LOOK.stripe, ei: 1.2 })));
   for (let i = 0; i < 3; i++) { // three glowing strips across each half
     const a = -0.333 + i * 0.333, bar = mesh(new THREE.BoxGeometry(0.66, 0.02, 0.06), sm, false, false);
     bar.position.set(0, h0 + (a + 0.5) / 2 * HU + 0.012, -a); bar.rotation.x = ang; g.add(bar);

@@ -13,14 +13,16 @@
 //     stack height 3 (0–4), then each block from the bottom: kind 3 (wall, box, arrow box, double-arrow box,
 //       ramp box lower, ramp box upper) · facing 2 (all but wall and plain box) · colour (boxes). A rugged box is
 //       kind 6 followed by its own kind (older links have no 6, so they read as before). Kind 7 is a spacer (an empty
-//       space that walls or ramps sit on; older links have none)
+//       space that walls or ramps sit on; older links have none). A platform wall is kind 6 then 0 (a 'rugged wall').
+//   version 3 is version 2 (yaw in 5° steps) where some fixed ramp is a platform: each fixed ramp then has one more
+//   bit after its direction, 1 for a platform ramp
 //   colour: 0 for orange, else 1 and 2 bits (1 blue, 2 pink, 3 teal)
 //   tip: the rest, as UTF-8 bytes, starting on the next whole byte
 import type { LevelV1 } from './core/format.ts';
 import { N, floorSetOf } from './editor.ts';
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const VERSION = 1, VERSION_FINE_YAW = 2;
+const VERSION = 1, VERSION_FINE_YAW = 2, VERSION_PLATFORM = 3;
 const KINDS = ['w', 'c', 'a', 'b', 'l', 'h'], RUGGED = 6, SPACER = 7, DOUBLE = 3;
 const SYMS = [null, 'arrow', 'bar'];
 const bitsFor = (n: number) => Math.max(1, Math.ceil(Math.log2(n)));
@@ -39,8 +41,8 @@ export function encodeLevel(L: LevelV1): string {
   const w = L.w || N, h = L.h || N, fl = floorSetOf(L), o = new Bits();
   const colour = (k: number) => { if (k) { o.put(1, 1); o.put(k, 2); } else o.put(0, 1); };
   const tip = L.tip ? new TextEncoder().encode(L.tip) : null;
-  const yaw5 = Math.round((((L.yaw ?? 45) % 360) + 360) % 360 / 5) % 72, fine = yaw5 % 9 !== 0;
-  o.put(fine ? VERSION_FINE_YAW : VERSION, 2); o.put(w - 1, 5); o.put(h - 1, 5); o.put(L.noLift ? 1 : 0, 1); o.put(L.floor ? 1 : 0, 1); o.put(tip ? 1 : 0, 1);
+  const plat = (L.ramps || []).some(r => r[3]), yaw5 = Math.round((((L.yaw ?? 45) % 360) + 360) % 360 / 5) % 72, fine = plat || yaw5 % 9 !== 0;
+  o.put(plat ? VERSION_PLATFORM : fine ? VERSION_FINE_YAW : VERSION, 2); o.put(w - 1, 5); o.put(h - 1, 5); o.put(L.noLift ? 1 : 0, 1); o.put(L.floor ? 1 : 0, 1); o.put(tip ? 1 : 0, 1);
   if (fine) o.put(yaw5, 7); else o.put(yaw5 / 9, 3);
   if (L.floor) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o.put(fl.has(x + ',' + y) ? 1 : 0, 1);
   o.put(L.bot[1] * w + L.bot[0], bitsFor(w * h)); o.put(L.bot[2] & 3, 2);
@@ -52,10 +54,11 @@ export function encodeLevel(L: LevelV1): string {
     o.put(pad ? 1 : 0, 1);
     if (pad) { const s = SYMS.indexOf(pad[2] || null); if (pad[5] === 2) o.put(DOUBLE, 2); o.put(s, 2); if (s) o.put((pad[3] || 0) & 3, 2); colour(pad[4] || 0); }
     o.put(ramp ? 1 : 0, 1);
-    if (ramp) o.put(ramp[2] & 3, 2);
+    if (ramp) { o.put(ramp[2] & 3, 2); if (plat) o.put(ramp[3] ? 1 : 0, 1); }
     o.put(st.length, 3);
     for (let c of st) {
       if (c === 'e') { o.put(SPACER, 3); continue; }
+      if (c === 'P') { o.put(RUGGED, 3); o.put(0, 3); continue; } // a platform wall: 'rugged wall'
       if (c.length > 1 && c.endsWith('r')) { o.put(RUGGED, 3); c = c.slice(0, -1); }
       const k = KINDS.indexOf(c[0]); if (k < 0) throw new Error('Unknown block ' + c);
       o.put(k, 3);
@@ -76,9 +79,9 @@ export function decodeLevel(code: string): LevelV1 {
   for (const ch of code.trim()) { const v = B64.indexOf(ch); if (v < 0) throw new Error('Not a level code'); acc = (acc << 6) | v; nb += 6; if (nb >= 8) { nb -= 8; bytes.push((acc >> nb) & 255); acc &= (1 << nb) - 1; } }
   const r = new Reader(new Uint8Array(bytes));
   const ver = r.get(2);
-  if (ver !== VERSION && ver !== VERSION_FINE_YAW) throw new Error('Unknown level code version');
+  if (ver !== VERSION && ver !== VERSION_FINE_YAW && ver !== VERSION_PLATFORM) throw new Error('Unknown level code version');
   const w = r.get(5) + 1, h = r.get(5) + 1, noLift = r.get(1), hasMask = r.get(1), hasTip = r.get(1);
-  const yaw = ver === VERSION_FINE_YAW ? r.get(7) * 5 : r.get(3) * 45;
+  const yaw = ver !== VERSION ? r.get(7) * 5 : r.get(3) * 45;
   if (w > 20 || h > 20) throw new Error('Level too big');
   const L: LevelV1 = { v: 1, w, h, bot: [0, 0, 0], cells: {}, ramps: [], pads: [], yaw };
   if (noLift) L.noLift = true;
@@ -97,12 +100,13 @@ export function decodeLevel(code: string): LevelV1 {
       const d = s ? r.get(2) : 0, k = colour();
       L.pads!.push(dbl ? [x, y, SYMS[s] ?? null, d, k, 2] : k ? [x, y, SYMS[s] ?? null, d, k] : s ? [x, y, SYMS[s] ?? null, d] : [x, y]);
     }
-    if (r.get(1)) L.ramps!.push([x, y, r.get(2)]);
+    if (r.get(1)) { const d = r.get(2); L.ramps!.push(ver === VERSION_PLATFORM && r.get(1) ? [x, y, d, 1] : [x, y, d]); }
     const n = r.get(3), st: string[] = [];
     for (let i = 0; i < n; i++) {
       let k = r.get(3); if (k === SPACER) { st.push('e'); continue; }
       const rg = k === RUGGED; if (rg) k = r.get(3);
-      const K = KINDS[k]; if (!K || (rg && !k)) throw new Error('Bad block');
+      if (rg && k === 0) { st.push('P'); continue; } // a platform wall
+      const K = KINDS[k]; if (!K) throw new Error('Bad block');
       const d = k >= 2 ? r.get(2) : 0, c = k >= 1 && k <= 3 ? colour() : 0;
       st.push((k === 0 ? 'w' : k === 1 ? 'c' + kk(c) : k <= 3 ? K + d + kk(c) : K + d) + (rg ? 'r' : ''));
     }

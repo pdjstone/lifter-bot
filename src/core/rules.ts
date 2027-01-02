@@ -6,6 +6,10 @@
 // crate objects {id, s: symbol|null, r: rotation, ramp: 'lo'|'hi'|null, k: colour, rg?: rugged}. A box pulled out from under a
 // wall or fixed ramp leaves an empty slot 'e' (the terrain above stays put); only a box can go back into it. The bot
 // can drive into a gap of two empty slots, one above the other.
+// Platforms (Paul 2027-01-02): 'P' is a platform wall, a thin plate at a wall's top with space under it, and a fixed
+// ramp half with a trailing p ('L2p', 'H2p') is a platform ramp. They play like walls and ramps, except that the bot
+// can drive into an empty slot with a platform wall, or a platform ramp's upper half, right on top of it (but not with
+// a raised load, which would hit the plate). Nothing can go into the space inside a platform's own level.
 
 import { toV2, type Level, type LevelV1 } from './format.ts';
 
@@ -24,8 +28,12 @@ export type Sym = 'arrow' | 'bar';
 /** rg: a rugged box (any kind) can be put down from a height: it drops onto whatever is below (Paul 2026-12-23) */
 export interface Crate { id: number; s: Sym | null; r: number; ramp: 'lo' | 'hi' | null; k: number; rg?: boolean }
 /** a fixed ramp half (lower L, upper H) facing uphill in direction R */
-export type FixedRamp = `${'L' | 'H'}${number}`;
-export type Item = 'w' | 'e' | FixedRamp | Crate;
+export type FixedRamp = `${'L' | 'H'}${number}` | `${'L' | 'H'}${number}p`;
+export type Item = 'w' | 'P' | 'e' | FixedRamp | Crate;
+/** a wall, solid or platform */
+export const isWall = (t: Item | string | undefined): t is 'w' | 'P' => t === 'w' || t === 'P';
+/** a platform the bot can pass under with one empty slot below: a platform wall or a platform ramp's upper half */
+export const isThin = (t: Item | undefined): boolean => t === 'P' || (typeof t === 'string' && t[0] === 'H' && t.endsWith('p'));
 const isFixed = (t: Item | undefined): t is FixedRamp => typeof t === 'string' && (t[0] === 'L' || t[0] === 'H');
 export interface State {
   x: number; y: number; z: number;
@@ -56,8 +64,8 @@ export const isCrate = (t: Item | undefined | null): t is Crate => typeof t === 
 /** a cell code from the level format (see format.ts), except pads: w, LR, HR, c, cK, aR, aRK, bR, bRK, lR, hR, and
  * any box code with a trailing r for rugged (c1r, a13r, l2r) */
 export function decodeCell(c: string, id: number): Item {
-  if (c === 'w' || c === 'e') return c;
-  if (/^[LH][0-3]$/.test(c)) return c as FixedRamp;
+  if (c === 'w' || c === 'e' || c === 'P') return c;
+  if (/^[LH][0-3]p?$/.test(c)) return c as FixedRamp;
   const rg = c.length > 1 && c.endsWith('r');
   if (rg) c = c.slice(0, -1);
   const t: Crate = c[0] === 'c' ? { id, s: null, r: 0, ramp: null, k: +(c[1] || 0) } : {
@@ -152,9 +160,10 @@ export class Game {
   slotAt(x: number, y: number, lvl: number): boolean {
     return this.inb(x, y) && Number.isInteger(lvl) && this.state.g[y][x][lvl] === 'e';
   }
-  /** a gap the bot can drive into at level lvl: two empty slots, one above the other, on something solid */
+  /** a gap the bot can drive into at level lvl: two empty slots, one above the other, or an empty slot under a
+   * platform wall or a platform ramp's upper half, on something solid */
   gapAt(x: number, y: number, lvl: number): boolean {
-    return this.slotAt(x, y, lvl) && this.slotAt(x, y, lvl + 1) && !this.slotAt(x, y, lvl - 1);
+    return this.slotAt(x, y, lvl) && (this.slotAt(x, y, lvl + 1) || (Number.isInteger(lvl) && isThin(this.state.g[y][x][lvl + 1]))) && !this.slotAt(x, y, lvl - 1);
   }
   /** height the bot stands at over a point, when its level is z: the floor of a gap at that level, or the surface */
   botSurfaceAt(px: number, py: number, z: number): number {
@@ -172,7 +181,7 @@ export class Game {
     for (const f of order) {
       const i = base + f, above = st[i + 1];
       // under terrain, or under an empty slot left by a box already pulled out from under it
-      if (Number.isInteger(i) && isCrate(st[i]) && (above === 'w' || above === 'e' || isFixed(above))) return i;
+      if (Number.isInteger(i) && isCrate(st[i]) && (isWall(above) || above === 'e' || isFixed(above))) return i;
     }
     return -1;
   }
@@ -361,7 +370,7 @@ export class Game {
   padBoxes(pad: Pad): number {
     const st = this.state.g[pad.y][pad.x];
     let b = 0, n = 0;
-    while (st[b] === 'w') b++;
+    while (isWall(st[b])) b++;
     while (n < pad.n && this.suits(pad, st[b + n])) n++;
     return n;
   }

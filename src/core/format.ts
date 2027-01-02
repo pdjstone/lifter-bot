@@ -6,6 +6,8 @@
 // Cell codes: w wall · c crate · aR arrow crate · bR double-arrow crate · lR / hR movable ramp crate, lower / upper
 // piece · LR / HR fixed ramp, lower / upper half · p:<crate code> pad that needs that crate. R is a direction (0 N,
 // 1 E, 2 S, 3 W; for ramps, uphill); a crate's colour is an optional digit after that (0 orange, 1 blue, 2 pink, 3 teal);
+// P is a platform wall: a thin plate at a wall's height with space under it; a fixed ramp half with a trailing p
+// (L2p, H2p) is a platform ramp. The bot can drive into an empty slot under a platform wall or a platform ramp's upper half.
 // e is an empty space (a spacer in the editor, or a slot a box was pulled out of): walls, fixed ramps or a box slot
 // can sit on it, and a box can go into it in play. Spacers left on top of a stack are dropped for play.
 // a trailing r makes any box rugged (c1r, a13r, l2r): it can be put down from a height and drops onto what's below.
@@ -40,7 +42,8 @@ export interface LevelV1 {
   floor?: string[];
   bot: [number, number, number];
   cells: Record<string, string[]>;
-  ramps?: [number, number, number][];
+  /** [x, y, uphill, platform?]: a 4th entry 1 makes it a platform ramp */
+  ramps?: ([number, number, number] | [number, number, number, number])[];
   pads?: [number, number, (string | null)?, number?, number?, number?][];
   noLift?: boolean;
   yaw?: number;
@@ -72,26 +75,27 @@ export function isV1(L: Level | LevelV1): L is LevelV1 { return L.v !== 2; }
 export function toV2(L: Level | LevelV1, keepTopSpacers = false): Level {
   if (!isV1(L)) return L;
   const cells: Record<string, string[]> = {};
-  // spacers ('e', the editor's empty space that walls or ramps can sit on) left on top of a stack mean nothing in play
-  for (const k in L.cells) { const st = [...L.cells[k]]; if (!keepTopSpacers) while (st[st.length - 1] === 'e') st.pop(); if (st.length) cells[k] = st; }
+  for (const k in L.cells) cells[k] = [...L.cells[k]];
   const at = (x: number, y: number) => (cells[x + ',' + y] ||= []);
   const w = L.w || 10, h = L.h || 10, inGrid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h;
-  for (const [x, y, r] of L.ramps || []) {
+  for (const [x, y, r, plat] of L.ramps || []) {
     if (!inGrid(x, y)) continue;
-    const lo = at(x, y), b = lo.length, ux = x + DX[r], uy = y + DY[r];
-    lo.push('L' + r);
+    const lo = at(x, y), b = lo.length, ux = x + DX[r], uy = y + DY[r], pl = plat ? 'p' : '';
+    lo.push('L' + r + pl);
     if (!inGrid(ux, uy)) continue;
     const up = at(ux, uy);
     // v1 puts the upper half at the lower half's height, whatever is under it
-    if (up.length !== b || up.some(c => c !== 'w' && c !== 'e')) throw new Error(`Ramp at ${x},${y}: its upper cell ${ux},${uy} isn't ${b} walls high`);
-    up.push('H' + r);
+    if (up.length !== b || up.some(c => c !== 'w' && c !== 'P' && c !== 'e')) throw new Error(`Ramp at ${x},${y}: its upper cell ${ux},${uy} isn't ${b} walls high`);
+    up.push('H' + r + pl);
   }
   for (const [x, y, s, r, k, n] of L.pads || []) {
     const st = at(x, y);
-    let i = 0; while (st[i] === 'w' || st[i] === 'e') i++;
+    let i = 0; while (st[i] === 'w' || st[i] === 'P' || st[i] === 'e') i++;
     const crate = s ? SYM_CODE[s] + (r || 0) + (k ? k : '') : 'c' + (k ? k : '');
     st.splice(i, 0, 'p:' + crate + (n === 2 ? 'd' : ''));
   }
+  // spacers ('e', the editor's empty space that walls or ramps can sit on) left on top of a stack mean nothing in play
+  if (!keepTopSpacers) for (const k in cells) { const st = cells[k]; while (st[st.length - 1] === 'e') st.pop(); if (!st.length) delete cells[k]; }
   const { ramps, pads, ...rest } = L;
   return ordered({ ...rest, v: 2, cells: sortCells(cells) }) as unknown as Level;
 }
@@ -99,9 +103,9 @@ export function toV2(L: Level | LevelV1, keepTopSpacers = false): Level {
 /** a v2 level in the prototype's v1 format. Throws for fixed ramps v1 can't express (a lone half, or halves at
  * different heights). */
 export function toV1(L: Level): LevelV1 {
-  const cells: Record<string, string[]> = {}, ramps: [number, number, number][] = [];
+  const cells: Record<string, string[]> = {}, ramps: NonNullable<LevelV1['ramps']> = [];
   const pads: NonNullable<LevelV1['pads']> = [];
-  const halves = new Map<string, { part: 'L' | 'H'; r: number; b: number }>();
+  const halves = new Map<string, { part: 'L' | 'H'; r: number; b: number; p: boolean }>();
   for (const k in L.cells) {
     const [x, y] = k.split(',').map(Number), st: string[] = [];
     for (const c of L.cells[k]) {
@@ -110,7 +114,7 @@ export function toV1(L: Level): LevelV1 {
         const pad: NonNullable<LevelV1['pads']>[number] = p[0] === 'c' ? [x, y, null, 0, k2(1)] : [x, y, CODE_SYM[p[0]], +p[1], k2(2)];
         if (dbl) pad.push(2);
         pads.push(pad);
-      } else if (/^[LH]\d$/.test(c)) halves.set(k, { part: c[0] as 'L' | 'H', r: +c[1], b: st.length });
+      } else if (/^[LH]\dp?$/.test(c)) halves.set(k, { part: c[0] as 'L' | 'H', r: +c[1], b: st.length, p: c.endsWith('p') });
       else st.push(c);
     }
     if (st.length) cells[k] = st;
@@ -121,7 +125,7 @@ export function toV1(L: Level): LevelV1 {
     const w = L.w || 10, h = L.h || 10, ux = x + DX[hf.r], uy = y + DY[hf.r];
     const offGrid = ux < 0 || uy < 0 || ux >= w || uy >= h;
     if (!offGrid && (!up || up.part !== 'H' || up.r !== hf.r || up.b !== hf.b)) throw new Error(`Fixed ramp at ${k} has no matching upper half`);
-    ramps.push([x, y, hf.r]);
+    ramps.push(hf.p ? [x, y, hf.r, 1] : [x, y, hf.r]);
     halves.delete(uk);
   }
   for (const [k, hf] of halves) if (hf.part === 'H') throw new Error(`Fixed ramp upper half at ${k} has no lower half`);

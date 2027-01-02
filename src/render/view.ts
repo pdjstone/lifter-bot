@@ -7,8 +7,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { DX, DY, isCrate, type Action, type Crate, type Game, type Pad, type Refusal, type Result } from '../core/rules.ts';
-import { ARM_X, HU, BOT_STENCIL, LOOK, canvasTex, type Glow, crateModel, crateMats, floorTile, ARM_STOW, wallModel, spacerModel, rampHalfModel, padModel, botModel, crateBurst, type Burst, type Bot } from './look.ts';
+import { DX, DY, isCrate, isWall, type Action, type Crate, type Game, type Pad, type Refusal, type Result } from '../core/rules.ts';
+import { ARM_X, HU, BOT_STENCIL, LOOK, canvasTex, type Glow, crateModel, crateMats, floorTile, ARM_STOW, wallModel, spacerModel, platformModel, rampHalfModel, padModel, botModel, crateBurst, type Burst, type Bot } from './look.ts';
 
 const EL = Math.PI / 6; // 30° camera elevation: 2:1 isometric
 const ease = (t: number) => (t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -261,14 +261,19 @@ export class View {
         i += n;
       }
     }
+    // platform walls: a thin plate at the top of their level
+    for (let y = 0; y < game.h; y++) for (let x = 0; x < game.w; x++) S.g[y][x].forEach((t, i) => {
+      if (t !== 'P') return;
+      const m = platformModel(); m.position.set(this.wx(x), i * HU, this.wz(y)); world.add(m);
+    });
     if (this.showSpacers) for (let y = 0; y < game.h; y++) for (let x = 0; x < game.w; x++) S.g[y][x].forEach((t, i) => {
       if (t !== 'e') return;
       const m = spacerModel(); m.position.x = this.wx(x); m.position.y += i * HU; m.position.z = this.wz(y); world.add(m);
     });
     // fixed ramp halves never move either
     for (let y = 0; y < game.h; y++) for (let x = 0; x < game.w; x++) S.g[y][x].forEach((t, i) => {
-      if (typeof t !== 'string' || t === 'w' || t === 'e') return;
-      const m = rampHalfModel(t[0] === 'H' ? 1 : 0); m.position.set(this.wx(x), i * HU, this.wz(y)); m.rotation.y = -+t[1] * Math.PI / 2; world.add(m);
+      if (typeof t !== 'string' || t === 'w' || t === 'P' || t === 'e') return;
+      const m = rampHalfModel(t[0] === 'H' ? 1 : 0, t.endsWith('p')); m.position.set(this.wx(x), i * HU, this.wz(y)); m.rotation.y = -+t[1] * Math.PI / 2; world.add(m);
     });
     this.padMeshes = [];
     for (const p of game.pads.values()) {
@@ -356,7 +361,7 @@ export class View {
     let n = 0;
     for (const pm of this.padMeshes) {
       const p: Pad = pm.userData.pad, st = S.g[p.y][p.x];
-      let b = 0; while (st[b] === 'w') b++;
+      let b = 0; while (isWall(st[b])) b++;
       pm.position.set(this.wx(p.x), b * HU + 0.004, this.wz(p.y));
       const have = g.padBoxes(p), ok = have === p.n;
       if (ok) n++;
@@ -563,7 +568,7 @@ export class View {
     const found: { c: Crate; m: THREE.Object3D }[] = [];
     for (const pm of this.padMeshes) {
       const p: Pad = pm.userData.pad, st = S.g[p.y][p.x];
-      let b = 0; while (st[b] === 'w') b++;
+      let b = 0; while (isWall(st[b])) b++;
       const c = st[b + p.n - 1]; // on a double pad the top one opens
       if (!isCrate(c) || c.ramp) continue;
       found.push({ c, m: this.crates.get(c.id)! });

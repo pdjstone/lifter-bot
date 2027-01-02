@@ -7,7 +7,7 @@ export const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
 /** default size of a level without w/h, and the largest a level can be */
 export const N = 10, MAXSIZE = 20, MAXH = 5;
 
-export type Tool = 'floor' | 'wall' | 'spacer' | 'crate' | 'mark' | 'ramp' | 'lo' | 'hi' | 'bot' | 'spin' | 'colour' | 'rugged' | 'double' | 'erase';
+export type Tool = 'floor' | 'wall' | 'spacer' | 'crate' | 'mark' | 'ramp' | 'lo' | 'hi' | 'bot' | 'spin' | 'colour' | 'rugged' | 'double' | 'platform' | 'erase';
 /** tools that place something facing the editor's direction (R turns it) */
 export const DIRTOOLS: Tool[] = ['mark', 'lo', 'hi', 'ramp', 'bot'];
 /** tools that, used on the side of a stack, place in the cell beside it */
@@ -18,7 +18,8 @@ export interface Hit { x: number; y: number; side?: [number, number]; layer?: nu
 
 /** a box code's parts: colour, base (c, aR, bR, lR, hR) and the rugged suffix r (kept through the tools' changes) */
 const isRg = (c: string) => c.length > 1 && c.endsWith('r'), noRg = (c: string) => isRg(c) ? c.slice(0, -1) : c;
-const codeK = (c: string) => { c = noRg(c); return c === 'w' || /^[lh]/.test(c) ? 0 : +(c[0] === 'c' ? c[1] || 0 : c[2] || 0); };
+const isW = (c: string | undefined) => c === 'w' || c === 'P';
+const codeK = (c: string) => { c = noRg(c); return isW(c) || /^[lh]/.test(c) ? 0 : +(c[0] === 'c' ? c[1] || 0 : c[2] || 0); };
 const codeBase = (c: string) => { c = noRg(c); return c[0] === 'c' ? 'c' : c.slice(0, 2); };
 const withK = (b: string, k: number, rg = false) => b + (k ? k : '') + (rg ? 'r' : '');
 
@@ -36,7 +37,7 @@ export function setFloor(L: LevelV1, f: Set<string>): string | null {
   const cells: Record<string, string[]> = {};
   for (const k in L.cells) { const [x, y] = k.split(',').map(Number); cells[(x - x0) + ',' + (y - y0)] = L.cells[k]; }
   L.cells = cells;
-  L.ramps = (L.ramps || []).map(([x, y, r]) => [x - x0, y - y0, r]);
+  L.ramps = (L.ramps || []).map(([x, y, ...r]) => [x - x0, y - y0, ...r] as [number, number, number]);
   L.pads = (L.pads || []).filter(([x, y]) => f.has(x + ',' + y)).map(([x, y, ...r]) => [x - x0, y - y0, ...r] as Pad); // a pad goes with its tile
   L.bot = [L.bot[0] - x0, L.bot[1] - y0, L.bot[2]];
   L.w = w; L.h = h;
@@ -69,9 +70,9 @@ export function applyTool(L: LevelV1, tool: Tool, dir: number, x: number, y: num
   let err: string | null = null, note = '', newDir: number | undefined;
   /** turn the fixed ramp at (x, y) about that cell, to the next direction clockwise that has room */
   const turnRamp = (): string | null => {
-    const r = ramps[ri], up = !(r[0] === x && r[1] === y), h = (cells[x + ',' + y] || []).length; ramps.splice(ri, 1);
+    const r = ramps[ri], pl = r[3] ? [1] as const : [] as const, up = !(r[0] === x && r[1] === y), h = (cells[x + ',' + y] || []).length; ramps.splice(ri, 1);
     const fits = (ox: number, oy: number) => { const so = cells[ox + ',' + oy] || [], to = so[so.length - 1]; return inb(ox, oy) && rampIndexAt(ox, oy) < 0 && so.length === h && !(to && /^[lh]/.test(to)) && !(L.bot[0] === ox && L.bot[1] === oy); };
-    for (const j of [1, 2, 3]) { const nd = (r[2] + j) % 4, ox = up ? x - DX[nd] : x + DX[nd], oy = up ? y - DY[nd] : y + DY[nd]; if (fits(ox, oy)) { ramps.push(up ? [ox, oy, nd] : [x, y, nd]); newDir = nd; return null; } }
+    for (const j of [1, 2, 3]) { const nd = (r[2] + j) % 4, ox = up ? x - DX[nd] : x + DX[nd], oy = up ? y - DY[nd] : y + DY[nd]; if (fits(ox, oy)) { ramps.push(up ? [ox, oy, nd, ...pl] : [x, y, nd, ...pl]); newDir = nd; return null; } }
     ramps.splice(ri, 0, r); return 'No room to turn that ramp';
   };
   if (t !== 'floor' && !inb(x, y)) return { err: 'That cell has no floor' };
@@ -105,8 +106,8 @@ export function applyTool(L: LevelV1, tool: Tool, dir: number, x: number, y: num
   } else if (t === 'mark') {
     // one tool cycles symbols: a box on top goes plain, arrow, double arrow; an empty tile goes no pad, pad, arrow pad, double-arrow pad
     if (onSpacer) err = "A pad can't float: put a wall on the spacer first";
-    else if (tc && tc !== 'w' && !sloped) { const b = codeBase(tc); st[st.length - 1] = withK(b === 'c' ? 'a' + dir : b[0] === 'a' ? 'b' + b[1] : 'c', codeK(tc), isRg(tc)); }
-    else if (tc && tc !== 'w') err = "Ramp boxes can't carry a symbol"; // a wall top takes a pad, which sits on the wall
+    else if (tc && !isW(tc) && !sloped) { const b = codeBase(tc); st[st.length - 1] = withK(b === 'c' ? 'a' + dir : b[0] === 'a' ? 'b' + b[1] : 'c', codeK(tc), isRg(tc)); }
+    else if (tc && !isW(tc)) err = "Ramp boxes can't carry a symbol"; // a wall top takes a pad, which sits on the wall
     else if (ri >= 0) err = "Ramps can't have pads";
     else {
       const old = L.pads.find(p => p[0] === x && p[1] === y); L.pads = L.pads.filter(p => p !== old);
@@ -130,9 +131,9 @@ export function applyTool(L: LevelV1, tool: Tool, dir: number, x: number, y: num
     const pad = L.pads.find(p => p[0] === x && p[1] === y);
     const li = layer != null && layer < st.length ? layer : st.length - 1, lc = st[li];
     if (lc === 'e') err = 'Spacers have no colour';
-    else if (lc && lc !== 'w' && !/^[lh]/.test(lc)) st[li] = withK(codeBase(lc), (codeK(lc) + 1) % 4, isRg(lc));
+    else if (lc && !isW(lc) && !/^[lh]/.test(lc)) st[li] = withK(codeBase(lc), (codeK(lc) + 1) % 4, isRg(lc));
     else if (lc && /^[lh]/.test(lc)) err = "Ramp boxes don't come in colours";
-    else if (lc === 'w' && layer != null && layer < st.length - 1) err = 'Walls have no colour';
+    else if (isW(lc) && layer != null && layer < st.length - 1) err = 'Walls have no colour';
     else if (pad) {
       const kk = ((pad[4] || 0) + 1) % 4;
       if (pad.length < 4) { pad[2] = pad[2] || null; pad[3] = pad[3] || 0; }
@@ -141,8 +142,15 @@ export function applyTool(L: LevelV1, tool: Tool, dir: number, x: number, y: num
   } else if (t === 'rugged') {
     // makes a box on top (or the block clicked on a stack's side) rugged, or plain again
     const li = layer != null && layer < st.length ? layer : st.length - 1, lc = st[li];
-    if (lc && lc !== 'w' && lc !== 'e') { st[li] = isRg(lc) ? noRg(lc) : lc + 'r'; note = isRg(lc) ? 'Plain box: it can only be put down at its own level' : 'Rugged box: it can be dropped from a height'; }
+    if (lc && !isW(lc) && lc !== 'e') { st[li] = isRg(lc) ? noRg(lc) : lc + 'r'; note = isRg(lc) ? 'Plain box: it can only be put down at its own level' : 'Rugged box: it can be dropped from a height'; }
     else err = 'Only boxes can be rugged';
+  } else if (t === 'platform') {
+    // turns a fixed ramp, or a wall (the one clicked on a stack's side, else the top one), into a platform: a thin
+    // plate at the same height with space under it (Paul 2027-01-02), or back
+    const li = layer != null && layer < st.length ? layer : st.length - 1, lc = st[li];
+    if (ri >= 0) { const r = ramps[ri]; if (r[3]) { r.length = 3; note = 'Solid ramp'; } else { ramps[ri] = [r[0], r[1], r[2], 1]; note = 'Platform ramp: the bot can pass under its top half when there\'s a spacer under it'; } }
+    else if (isW(lc)) { st[li] = lc === 'w' ? 'P' : 'w'; note = lc === 'w' ? 'Platform: the bot can pass under it when there\'s a spacer under it' : 'Solid wall'; }
+    else err = 'Only walls and fixed ramps can be platforms';
   } else if (t === 'double') {
     // turns a pad into a double pad (two concentric rings: two of its boxes stacked on it), or single again
     const pad = L.pads.find(p => p[0] === x && p[1] === y);
@@ -160,7 +168,7 @@ export function applyTool(L: LevelV1, tool: Tool, dir: number, x: number, y: num
     const padHere = L.pads.some(p => p[0] === x && p[1] === y);
     if (ri >= 0) ramps.splice(ri, 1);
     // a pad on top of a wall goes before the wall (a box sitting on a pad still goes first)
-    else if (padHere && tc === 'w' && (layer == null || layer >= st.length - 1)) L.pads = L.pads.filter(p => p[0] !== x || p[1] !== y);
+    else if (padHere && isW(tc) && (layer == null || layer >= st.length - 1)) L.pads = L.pads.filter(p => p[0] !== x || p[1] !== y);
     else if (st.length) { if (layer != null && layer < st.length - 1) st.splice(layer, 1); else st.pop(); if (!st.length) delete cells[k]; }
     else { const n = L.pads.length; L.pads = L.pads.filter(p => p[0] !== x || p[1] !== y); if (n === L.pads.length) err = 'Nothing to erase'; }
   }
