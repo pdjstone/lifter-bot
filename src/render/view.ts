@@ -837,7 +837,8 @@ export class View {
     const all: Dance[] = ['pump', ...Object.keys(DANCES) as (keyof typeof DANCES)[]];
     this.fx = this.fx.filter(f => f.kind !== 'win' && f.kind !== 'pump' && f.kind !== 'dance');
     this.fx.push({ kind: 'win', t0: winT, dur: 1400 });
-    if (dance === undefined && Math.random() >= 1 / 3) return;
+    // and only when most of the bot can be seen, not behind walls (Paul 2027-01-02)
+    if (dance === undefined && (Math.random() >= 1 / 3 || !this.botMostlyVisible())) return;
     dance ??= all[Math.floor(Math.random() * all.length)];
     const side = 1, danceT = winT + 1400 + 80;
     if (dance !== 'pump') { const D = DANCES[dance]; this.fx.push({ kind: 'dance', name: dance, t0: danceT, dur: (D.F.length + 1) * D.beat }); return; }
@@ -885,6 +886,17 @@ export class View {
     if (head.every(covered)) return true;
     if (!this.g.state.held || !B.load.children.length) return false;
     return [[0, 0], [-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]].every(([x, z]) => covered(B.load.localToWorld(new THREE.Vector3(x, HU, z))));
+  }
+
+  /** can most of the bot be seen (at least three in four of a spread of points over its body, head and pods)? */
+  botMostlyVisible(): boolean {
+    const B = this.bot, dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const blockers = this.world.children.filter(o => o !== B.root && o !== this.flashes && o !== this.loadShadow && !this.padMeshes.includes(o as never));
+    const covered = (p: THREE.Vector3) => { this.ray.set(p.clone().addScaledVector(dir, -60), dir); const hit = this.ray.intersectObjects(blockers, true)[0]; return !!hit && hit.distance < 60 - 0.05; };
+    const pts: THREE.Vector3[] = [];
+    for (const y of [0.12, 0.35, 0.58, 0.78]) for (const x of [-0.3, 0, 0.3]) for (const z of [-0.3, 0.3]) pts.push(B.root.localToWorld(new THREE.Vector3(x, y, z)));
+    for (const x of [-0.5, 0.5]) pts.push(B.root.localToWorld(new THREE.Vector3(x, 0.45, 0)));
+    return pts.filter(p => !covered(p)).length >= pts.length * 0.75;
   }
 
   /* ---------- level editor: what's under the pointer, and the hover marker ---------- */
