@@ -15,7 +15,7 @@
 // with an orange crate on it. A trailing d makes a double pad (p:c1d): it needs two of those crates stacked on it. "solution" is a shortest known solution as actions FBLRGTUD (see rules.ts ACODE).
 //
 // Version 1 (the prototype's) kept fixed ramps in "ramps":[[x,y,dir]] (the lower cell; the upper is next to it
-// uphill, at the same height) and pads in "pads":[[x,y,symbol?,dir?,colour?,count?]] (count 2 for a double pad). toV2 converts it; toV1 converts back
+// uphill, at the same height) and pads in "pads":[[x,y,symbol?,dir?,colour?,count?]] (count 2 for a double pad; a 7th entry, layer, puts it under empty space, e.g. under a platform). toV2 converts it; toV1 converts back
 // for the prototype while it's still in use.
 import { DX, DY } from './rules.ts';
 
@@ -44,7 +44,9 @@ export interface LevelV1 {
   cells: Record<string, string[]>;
   /** [x, y, uphill, platform?]: a 4th entry 1 makes it a platform ramp */
   ramps?: ([number, number, number] | [number, number, number, number])[];
-  pads?: [number, number, (string | null)?, number?, number?, number?][];
+  /** [x, y, symbol?, dir?, colour?, count?, layer?]: a layer puts the pad at that height in its stack, on the floor (or
+   * wall) under an empty space, such as under a platform (Paul 2027-01-02); without one it sits on top of the walls */
+  pads?: [number, number, (string | null)?, number?, number?, number?, number?][];
   noLift?: boolean;
   yaw?: number;
   tip?: string;
@@ -88,9 +90,10 @@ export function toV2(L: Level | LevelV1, keepTopSpacers = false): Level {
     if (up.length !== b || up.some(c => c !== 'w' && c !== 'P' && c !== 'e')) throw new Error(`Ramp at ${x},${y}: its upper cell ${ux},${uy} isn't ${b} walls high`);
     up.push('H' + r + pl);
   }
-  for (const [x, y, s, r, k, n] of L.pads || []) {
+  for (const [x, y, s, r, k, n, z] of L.pads || []) {
     const st = at(x, y);
     let i = 0; while (st[i] === 'w' || st[i] === 'P' || st[i] === 'e') i++;
+    if (z != null && z < i && st[z] === 'e' && (z === 0 || st[z - 1] === 'w' || st[z - 1] === 'P')) i = z; // a pad under empty space
     const crate = s ? SYM_CODE[s] + (r || 0) + (k ? k : '') : 'c' + (k ? k : '');
     st.splice(i, 0, 'p:' + crate + (n === 2 ? 'd' : ''));
   }
@@ -107,12 +110,14 @@ export function toV1(L: Level): LevelV1 {
   const pads: NonNullable<LevelV1['pads']> = [];
   const halves = new Map<string, { part: 'L' | 'H'; r: number; b: number; p: boolean }>();
   for (const k in L.cells) {
-    const [x, y] = k.split(',').map(Number), st: string[] = [];
-    for (const c of L.cells[k]) {
+    const [x, y] = k.split(',').map(Number), st: string[] = [], all = L.cells[k];
+    const ter = all.filter(c => !c.startsWith('p:')); let top = 0; while (ter[top] === 'w' || ter[top] === 'P' || ter[top] === 'e') top++; // where a pad sits unless it has a layer
+    for (const c of all) {
       if (c.startsWith('p:')) {
         const dbl = c.endsWith('d'), p = c.slice(2, dbl ? -1 : undefined), k2 = (n: number) => +(p[n] || 0);
         const pad: NonNullable<LevelV1['pads']>[number] = p[0] === 'c' ? [x, y, null, 0, k2(1)] : [x, y, CODE_SYM[p[0]], +p[1], k2(2)];
-        if (dbl) pad.push(2);
+        if (dbl || st.length < top) pad.push(dbl ? 2 : 1);
+        if (st.length < top) pad.push(st.length);
         pads.push(pad);
       } else if (/^[LH]\dp?$/.test(c)) halves.set(k, { part: c[0] as 'L' | 'H', r: +c[1], b: st.length, p: c.endsWith('p') });
       else st.push(c);

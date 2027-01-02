@@ -14,6 +14,14 @@ export const DIRTOOLS: Tool[] = ['mark', 'lo', 'hi', 'ramp', 'bot'];
 export const PLACERS: Tool[] = ['wall', 'spacer', 'crate', 'lo', 'hi'];
 
 type Pad = NonNullable<LevelV1['pads']>[number];
+/** a pad tuple kept as short as its values allow: pack(x, y, s, r, k, n, z) */
+const packPad = (x: number, y: number, s: string | null, r: number, k: number, n: number, z?: number): Pad =>
+  ([x, y, s, r, k, n, z] as Pad).slice(0, z != null ? 7 : n === 2 ? 6 : k ? 5 : s ? 4 : 2) as Pad;
+/** change some of a pad's values in place */
+const setPad = (p: Pad, o: { s?: string | null; r?: number; k?: number; n?: number; z?: number | null }) => {
+  const v = packPad(p[0], p[1], o.s !== undefined ? o.s : p[2] ?? null, o.r ?? p[3] ?? 0, o.k ?? p[4] ?? 0, o.n ?? p[5] ?? 1, o.z !== undefined ? o.z ?? undefined : p[6]);
+  p.splice(0, p.length, ...v);
+};
 export interface Hit { x: number; y: number; side?: [number, number]; layer?: number }
 
 /** a box code's parts: colour, base (c, aR, bR, lR, hR) and the rugged suffix r (kept through the tools' changes) */
@@ -105,14 +113,26 @@ export function applyTool(L: LevelV1, tool: Tool, dir: number, x: number, y: num
     } else if (!err) ramps.push([x, y, dir]);
   } else if (t === 'mark') {
     // one tool cycles symbols: a box on top goes plain, arrow, double arrow; an empty tile goes no pad, pad, arrow pad, double-arrow pad
-    if (onSpacer) err = "A pad can't float: put a wall on the spacer first";
+    // on a stack's side, a spacer (or a platform over one) puts the pad at the bottom of that empty space: on the floor
+    // or wall under it (Paul 2027-01-02)
+    let z = layer != null && layer < st.length ? (st[layer] === 'e' ? layer : st[layer] === 'P' && st[layer - 1] === 'e' ? layer - 1 : -1) : -1;
+    while (z > 0 && st[z - 1] === 'e') z--;
+    if (z >= 0) {
+      const old = L.pads.find(p => p[0] === x && p[1] === y);
+      if (old && old[6] === z) {
+        if (!old[2]) setPad(old, { s: 'arrow', r: dir }); else if (old[2] === 'arrow') setPad(old, { s: 'bar' });
+        else if (old[4] || old[5] === 2) setPad(old, { s: null, r: 0 }); else L.pads = L.pads.filter(p => p !== old);
+      }
+      else if (old) setPad(old, { z });
+      else L.pads.push(packPad(x, y, null, 0, 0, 1, z));
+    } else if (onSpacer) err = "A pad can't float: put a wall on the spacer first";
     else if (tc && !isW(tc) && !sloped) { const b = codeBase(tc); st[st.length - 1] = withK(b === 'c' ? 'a' + dir : b[0] === 'a' ? 'b' + b[1] : 'c', codeK(tc), isRg(tc)); }
     else if (tc && !isW(tc)) err = "Ramp boxes can't carry a symbol"; // a wall top takes a pad, which sits on the wall
     else if (ri >= 0) err = "Ramps can't have pads";
     else {
       const old = L.pads.find(p => p[0] === x && p[1] === y); L.pads = L.pads.filter(p => p !== old);
-      const ok = (old && old[4]) || 0, pad = (sy: string | null, r: number): Pad => ok ? [x, y, sy, r, ok] : sy ? [x, y, sy, r] : [x, y];
-      if (!old) L.pads.push([x, y]); else if (!old[2]) L.pads.push(pad('arrow', dir)); else if (old[2] === 'arrow') L.pads.push(pad('bar', old[3] || 0)); else if (ok) L.pads.push(pad(null, 0));
+      const ok = (old && old[4]) || 0, n = (old && old[5]) || 1, pad = (sy: string | null, r: number): Pad => packPad(x, y, sy, r, ok, n);
+      if (!old || old[6] != null) L.pads.push([x, y]); else if (!old[2]) L.pads.push(pad('arrow', dir)); else if (old[2] === 'arrow') L.pads.push(pad('bar', old[3] || 0)); else if (ok || n === 2) L.pads.push(pad(null, 0));
     }
   } else if (t === 'bot' && botHere) {
     // the bot start tool on the bot turns it
@@ -135,9 +155,7 @@ export function applyTool(L: LevelV1, tool: Tool, dir: number, x: number, y: num
     else if (lc && /^[lh]/.test(lc)) err = "Ramp boxes don't come in colours";
     else if (isW(lc) && layer != null && layer < st.length - 1) err = 'Walls have no colour';
     else if (pad) {
-      const kk = ((pad[4] || 0) + 1) % 4;
-      if (pad.length < 4) { pad[2] = pad[2] || null; pad[3] = pad[3] || 0; }
-      if (kk) pad[4] = kk; else { pad.length = 4; if (!pad[2]) pad.length = 2; }
+      setPad(pad, { k: ((pad[4] || 0) + 1) % 4 });
     } else err = 'Nothing here to colour';
   } else if (t === 'rugged') {
     // makes a box on top (or the block clicked on a stack's side) rugged, or plain again
@@ -155,8 +173,8 @@ export function applyTool(L: LevelV1, tool: Tool, dir: number, x: number, y: num
     // turns a pad into a double pad (two concentric rings: two of its boxes stacked on it), or single again
     const pad = L.pads.find(p => p[0] === x && p[1] === y);
     if (!pad) err = 'Put a pad here first';
-    else if (pad[5] === 2) { pad.length = 5; if (!pad[4]) { pad.length = 4; if (!pad[2]) pad.length = 2; } note = 'Single pad: one box'; }
-    else { pad[2] = pad[2] || null; pad[3] = pad[3] || 0; pad[4] = pad[4] || 0; pad[5] = 2; note = 'Double pad: two of its boxes stacked on it'; }
+    else if (pad[5] === 2) { setPad(pad, { n: 1 }); note = 'Single pad: one box'; }
+    else { setPad(pad, { n: 2 }); note = 'Double pad: two of its boxes stacked on it'; }
   } else if (t === 'floor') {
     if (fl.has(k)) {
       if (st.length || ri >= 0 || botHere) err = 'Clear this cell before removing its floor';
@@ -165,11 +183,15 @@ export function applyTool(L: LevelV1, tool: Tool, dir: number, x: number, y: num
     } else fl.add(k);
     if (!err) err = setFloor(L, fl);
   } else if (t === 'erase') {
-    const padHere = L.pads.some(p => p[0] === x && p[1] === y);
-    if (ri >= 0) ramps.splice(ri, 1);
+    const padHere = L.pads.some(p => p[0] === x && p[1] === y), low = L.pads.find(p => p[0] === x && p[1] === y && p[6] != null);
+    if (low && layer != null && (layer === low[6] || (st[layer] === 'e' && layer > low[6]!))) L.pads = L.pads.filter(p => p !== low); // a pad under empty space
+    else if (ri >= 0) ramps.splice(ri, 1);
     // a pad on top of a wall goes before the wall (a box sitting on a pad still goes first)
-    else if (padHere && isW(tc) && (layer == null || layer >= st.length - 1)) L.pads = L.pads.filter(p => p[0] !== x || p[1] !== y);
-    else if (st.length) { if (layer != null && layer < st.length - 1) st.splice(layer, 1); else st.pop(); if (!st.length) delete cells[k]; }
+    else if (padHere && !low && isW(tc) && (layer == null || layer >= st.length - 1)) L.pads = L.pads.filter(p => p[0] !== x || p[1] !== y);
+    else if (st.length) {
+      const li = layer != null && layer < st.length - 1 ? layer : st.length - 1; st.splice(li, 1); if (!st.length) delete cells[k];
+      if (low && li < low[6]!) setPad(low, { z: low[6]! - 1 }); // the pad stays on what it sat on
+    }
     else { const n = L.pads.length; L.pads = L.pads.filter(p => p[0] !== x || p[1] !== y); if (n === L.pads.length) err = 'Nothing to erase'; }
   }
   return err ? { err } : { note, dir: newDir };

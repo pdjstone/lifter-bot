@@ -8,7 +8,8 @@
 //   then for each floor cell, row by row:
 //     occupied 1 — if 0, nothing else for this cell
 //     pad 1 — if 1: symbol 2 (0 plain, 1 arrow, 2 double arrow) · facing 2 (only with a symbol) · colour. A double pad
-//       (two boxes stacked) is symbol 3 followed by its own symbol 2 (older links have no 3)
+//       (two boxes stacked) is symbol 3 followed by its own symbol 2 (older links have no 3). A pad under empty space
+//       (its v1 layer entry, e.g. under a platform) starts with symbol 3, 3, then its layer 3, then the pad as above
 //     fixed ramp starting here 1 — if 1: uphill 2 (the upper half is the next cell uphill, as in the v1 format)
 //     stack height 3 (0–4), then each block from the bottom: kind 3 (wall, box, arrow box, double-arrow box,
 //       ramp box lower, ramp box upper) · facing 2 (all but wall and plain box) · colour (boxes). A rugged box is
@@ -52,7 +53,7 @@ export function encodeLevel(L: LevelV1): string {
     if (!st.length && !pad && !ramp) { o.put(0, 1); continue; }
     o.put(1, 1);
     o.put(pad ? 1 : 0, 1);
-    if (pad) { const s = SYMS.indexOf(pad[2] || null); if (pad[5] === 2) o.put(DOUBLE, 2); o.put(s, 2); if (s) o.put((pad[3] || 0) & 3, 2); colour(pad[4] || 0); }
+    if (pad) { const s = SYMS.indexOf(pad[2] || null); if (pad[6] != null) { o.put(DOUBLE, 2); o.put(DOUBLE, 2); o.put(pad[6], 3); } if (pad[5] === 2) o.put(DOUBLE, 2); o.put(s, 2); if (s) o.put((pad[3] || 0) & 3, 2); colour(pad[4] || 0); }
     o.put(ramp ? 1 : 0, 1);
     if (ramp) { o.put(ramp[2] & 3, 2); if (plat) o.put(ramp[3] ? 1 : 0, 1); }
     o.put(st.length, 3);
@@ -96,9 +97,11 @@ export function decodeLevel(code: string): LevelV1 {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (!on.has(x + ',' + y) || !r.get(1)) continue;
     if (r.get(1)) {
-      let s = r.get(2); const dbl = s === DOUBLE; if (dbl) s = r.get(2);
+      let s = r.get(2), z: number | undefined;
+      if (s === DOUBLE) { s = r.get(2); if (s === DOUBLE) { z = r.get(3); s = r.get(2); } }
+      const dbl = s === DOUBLE; if (dbl) s = r.get(2);
       const d = s ? r.get(2) : 0, k = colour();
-      L.pads!.push(dbl ? [x, y, SYMS[s] ?? null, d, k, 2] : k ? [x, y, SYMS[s] ?? null, d, k] : s ? [x, y, SYMS[s] ?? null, d] : [x, y]);
+      L.pads!.push(z != null ? [x, y, SYMS[s] ?? null, d, k, dbl ? 2 : 1, z] : dbl ? [x, y, SYMS[s] ?? null, d, k, 2] : k ? [x, y, SYMS[s] ?? null, d, k] : s ? [x, y, SYMS[s] ?? null, d] : [x, y]);
     }
     if (r.get(1)) { const d = r.get(2); L.ramps!.push(ver === VERSION_PLATFORM && r.get(1) ? [x, y, d, 1] : [x, y, d]); }
     const n = r.get(3), st: string[] = [];

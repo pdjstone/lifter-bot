@@ -47,7 +47,9 @@ export interface State {
   g: Item[][][];
   moves: number;
 }
-export interface Pad { x: number; y: number; s: Sym | null; r: number; k: number; n: 1 | 2 } // n 2: a double pad, two such boxes stacked
+/** n 2: a double pad, two such boxes stacked. b: the layer it sits at (on top of the terrain under it, platforms and
+ * the space under them included) */
+export interface Pad { x: number; y: number; s: Sym | null; r: number; k: number; n: 1 | 2; b: number }
 export interface RampCell { r: number; part: 0 | 1; b: number; crate: boolean }
 export type Cell = [number, number];
 export interface Refusal { why: string; cells: Cell[]; dir?: number; spin?: number }
@@ -108,10 +110,10 @@ export class Game {
     this.pads = new Map();
     for (const key in level.cells) {
       const [x, y] = key.split(',').map(Number);
-      for (const c of level.cells[key]) if (c.startsWith('p:')) {
+      level.cells[key].forEach((c, i) => { if (!c.startsWith('p:')) return;
         const code = c.slice(2), dbl = code.endsWith('d'), t = decodeCell(dbl ? code.slice(0, -1) : code, -1) as Crate;
-        this.pads.set(key, { x, y, s: t.s, r: t.r, k: t.k, n: dbl ? 2 : 1 });
-      }
+        this.pads.set(key, { x, y, s: t.s, r: t.r, k: t.k, n: dbl ? 2 : 1, b: i });
+      });
     }
     this.reset();
   }
@@ -377,8 +379,7 @@ export class Game {
    * pad (Paul 2027-01-01) wants two of the same stacked. One on a double pad is half done (it glows at half brightness). */
   padBoxes(pad: Pad): number {
     const st = this.state.g[pad.y][pad.x];
-    let b = 0, n = 0;
-    while (isWall(st[b])) b++;
+    const b = pad.b; let n = 0;
     while (n < pad.n && this.suits(pad, st[b + n])) n++;
     return n;
   }

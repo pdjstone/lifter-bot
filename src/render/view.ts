@@ -366,7 +366,7 @@ export class View {
     let n = 0;
     for (const pm of this.padMeshes) {
       const p: Pad = pm.userData.pad, st = S.g[p.y][p.x];
-      let b = 0; while (isWall(st[b])) b++;
+      const b = p.b;
       pm.position.set(this.wx(p.x), b * HU + 0.004, this.wz(p.y));
       const have = g.padBoxes(p), ok = have === p.n;
       if (ok) n++;
@@ -573,7 +573,7 @@ export class View {
     const found: { c: Crate; m: THREE.Object3D }[] = [];
     for (const pm of this.padMeshes) {
       const p: Pad = pm.userData.pad, st = S.g[p.y][p.x];
-      let b = 0; while (isWall(st[b])) b++;
+      const b = p.b;
       const c = st[b + p.n - 1]; // on a double pad the top one opens
       if (!isCrate(c) || c.ramp) continue;
       found.push({ c, m: this.crates.get(c.id)! });
