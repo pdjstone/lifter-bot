@@ -144,6 +144,8 @@ export class Game {
     if (isFixed(t)) return { r: +t[1], part: t[0] === 'H' ? 1 : 0, b: st.length - 1, crate: false };
     return isCrate(t) && t.ramp ? { r: t.r, part: t.ramp === 'hi' ? 1 : 0, b: st.length - 1, crate: true } : null;
   }
+  /** the ramp the bot at level z in this cell is on: none when it's in a gap under the ramp */
+  botRampAt(x: number, y: number, z: number): RampCell | null { return this.gapAt(x, y, z) ? null : this.rampAt(x, y); }
   /** is the top of this cell a fixed ramp */
   fixedRampAt(x: number, y: number): boolean { const st = this.state.g[y][x]; return isFixed(st[st.length - 1]); }
 
@@ -195,7 +197,7 @@ export class Game {
 
   /** height a carried load sits at with the forks down */
   loadBase(x: number, y: number, z: number, d: number): number {
-    const R = this.rampAt(x, y);
+    const R = this.botRampAt(x, y, z);
     if (!R) return z;
     return d === R.r ? R.b + (R.part + 1) * 0.5 : d === (R.r + 2) % 4 ? R.b + R.part * 0.5 : R.b + R.part;
   }
@@ -243,7 +245,7 @@ export class Game {
     // the swing counts from the bot's level: on a ramp's upper half that's the ramp's top, on the lower half its foot.
     // From the bottom landing, a load can swing onto or off the lower half of that ramp, and across the lower half of
     // a ramp beside it.
-    const R0 = this.rampAt(S.x, S.y), z = R0 ? R0.b + R0.part : S.z;
+    const R0 = this.botRampAt(S.x, S.y, S.z), z = R0 ? R0.b + R0.part : S.z;
     return list.filter(([x, y]) => {
       const R = this.rampAt(x, y);
       if (!R0 && R && R.part === 0 && R.b === S.z && (x - S.x) * DX[R.r] + (y - S.y) * DY[R.r] === 1) return R.b > z + S.fork;
@@ -254,7 +256,7 @@ export class Game {
   /** pick-up and put-down from a ramp: from its ends (the upper half facing uphill, the lower half facing downhill), or
    * from the upper half to either side, at the ramp's top (Paul 2026-12-29; not from the lower half, Paul 2027-01-01) */
   rampEndOK(): boolean {
-    const S = this.state, R = this.rampAt(S.x, S.y);
+    const S = this.state, R = this.botRampAt(S.x, S.y, S.z);
     return !R || (R.part === 1 && S.d === R.r) || (R.part === 0 && S.d === (R.r + 2) % 4) || (R.part === 1 && (S.d - R.r) % 2 !== 0);
   }
 

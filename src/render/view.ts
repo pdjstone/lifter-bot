@@ -316,7 +316,7 @@ export class View {
    * On a ramp, facing to its side, the forks work at the level of that half's side edge (its top on the upper half, its
    * foot on the lower), as the rules do: blend towards it as the bot turns side-on */
   forkZ(bx: number, by: number, bz: number, ux: number, uy: number, fork: number, held: boolean): number {
-    const g = this.g, R = g.rampAt(Math.floor(bx), Math.floor(by)), side = R ? Math.abs(ux * DY[R.r] - uy * DX[R.r]) : 0;
+    const g = this.g, R = g.botRampAt(Math.floor(bx), Math.floor(by), Math.round(bz * 1e4) / 1e4), side = R ? Math.abs(ux * DY[R.r] - uy * DX[R.r]) : 0;
     let az = R ? bz + side * (R.b + R.part - bz) : bz;
     if (Math.abs(az - Math.round(az)) < 1e-4) az = Math.round(az); // (exact, for finding slots at that level)
     // a slot beside the ramp is found at the level the rules swing the load at there, also part way through a turn
