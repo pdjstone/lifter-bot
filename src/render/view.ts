@@ -252,7 +252,7 @@ export class View {
         if (st[i] !== 'w') { i++; continue; }
         let n = 0; while (st[i + n] === 'w') n++;
         // which neighbours' walls end at the same height, so the trim outlines the whole wall top at that level
-        const top = i + n, flat = (dx: number, dy: number) => { const o = S.g[y + dy]?.[x + dx]; return !!o && o[top - 1] === 'w' && o[top] !== 'w'; };
+        const top = i + n, flat = (dx: number, dy: number) => { const o = S.g[y + dy]?.[x + dx]; return !!o && isWall(o[top - 1]) && !isWall(o[top]); };
         const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
         const same = dirs.reduce((m, [dx, dy], b) => m | (flat(dx, dy) ? 1 << b : 0), 0);
         // and which have a wall beside each block, so a face's corner lines stop where it carries on into a wall beside it
@@ -264,7 +264,10 @@ export class View {
     // platform walls: a thin plate at the top of their level
     for (let y = 0; y < game.h; y++) for (let x = 0; x < game.w; x++) S.g[y][x].forEach((t, i) => {
       if (t !== 'P') return;
-      const m = platformModel(); m.position.set(this.wx(x), i * HU, this.wz(y)); world.add(m);
+      // trimmed like a wall top: joined with walls and platforms beside it that end at the same height
+      const flat = (dx: number, dy: number) => { const o = S.g[y + dy]?.[x + dx]; return !!o && isWall(o[i]) && !isWall(o[i + 1]); };
+      const same = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]].reduce((m, [dx, dy], b) => m | (flat(dx, dy) ? 1 << b : 0), 0);
+      const m = platformModel(same); m.position.set(this.wx(x), i * HU, this.wz(y)); world.add(m);
     });
     if (this.showSpacers) for (let y = 0; y < game.h; y++) for (let x = 0; x < game.w; x++) S.g[y][x].forEach((t, i) => {
       if (t !== 'e') return;

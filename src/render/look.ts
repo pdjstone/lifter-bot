@@ -251,33 +251,10 @@ export function floorTile(): THREE.Group {
   return g;
 }
 
-/** how thick a platform is: the floor's thickness */
-export const PLATE = 0.16;
-/** a platform wall: a thin plate, floor thick, whose top is at a wall's height, with space under it */
-export function platformModel(): THREE.Group {
-  const g = new THREE.Group(), top = mesh(rbox(0.98, PLATE, 0.98, 0.01), M('platform', () => mat('#ffffff', {
-    map: canvasTex('platform', (c, s) => { c.fillStyle = LOOK.floor; c.fillRect(0, 0, s, s); c.strokeStyle = '#0b0e15'; c.lineWidth = 6; c.strokeRect(3, 3, s - 6, s - 6); }),
-    emap: canvasTex('platformE', (c, s) => { c.fillStyle = '#000'; c.fillRect(0, 0, s, s); c.strokeStyle = '#1b8f98'; c.lineWidth = 5; c.strokeRect(4, 4, s - 8, s - 8); }),
-    emissive: '#ffffff', ei: 0.6, rough: 0.5, metal: 0.4,
-  })));
-  top.position.y = HU - PLATE / 2; g.add(top);
-  return g;
-}
-/** the editor's spacer block: an empty space that walls, ramps or a box slot sit on. Only drawn in the editor, as a
- * faint see-through block with dashed edges, so it can be clicked (it isn't there in play) */
-export function spacerModel(): THREE.Group {
-  const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.96, HU * 0.96, 0.96);
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#4fd6e6', transparent: true, opacity: 0.08, depthWrite: false, toneMapped: false }));
-  const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineDashedMaterial({ color: '#4fd6e6', dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.7, toneMapped: false }));
-  e.computeLineDistances(); e.raycast = () => {};
-  g.add(m, e); g.position.y = HU / 2; return g;
-}
-/** a column of n wall blocks. same: which neighbours' walls end at the same height (bits 1 north, 2 east, 4 south,
- * 8 west; 16 NE, 32 SE, 64 SW, 128 NW), so the cyan trim traces the outline of the whole wall top at that level.
- * occ[j]: which neighbours have a wall at the column's block j (same bits), so a face only shows a corner line at
- * a height where it really turns a corner, not where it carries on into a lower or taller wall beside it */
-export function wallModel(n: number, same = 0, occ: number[] = []): THREE.Group {
-  const top = M('wallTop' + same, () => mat('#ffffff', {
+/** a wall top (also a platform's): a dark joint along each edge where another top of the same height carries on, and
+ * the cyan trim around the outline of the whole same-height area (same: see wallModel) */
+function wallTopMat(same: number): THREE.Material {
+  return M('wallTop' + same, () => mat('#ffffff', {
     // a dark joint, like the floor's, along each edge where another wall top of the same height carries on
     map: canvasTex('wallT' + (same & 15), (g, z) => {
       g.fillStyle = LOOK.wallTop; g.fillRect(0, 0, z, z); g.fillStyle = '#0b0e15';
@@ -307,6 +284,33 @@ export function wallModel(n: number, same = 0, occ: number[] = []): THREE.Group 
     }),
     emissive: '#ffffff', ei: 0.7, metal: 0.6, rough: 0.4,
   }));
+}
+/** how thick a platform is: the floor's thickness */
+export const PLATE = 0.16;
+/** a platform wall: a thin plate, floor thick, whose top is at a wall's height, with space under it */
+export function platformModel(same = 0): THREE.Group {
+  // the top is a wall top, trimmed the same way; the thin sides are plain wall
+  const side = M('platformSide', () => mat(LOOK.wall, { metal: 0.6, rough: 0.4 }));
+  const top = wallTopMat(same), m = mesh(rbox(1, PLATE, 1, 0), [side, side, top, side, side, side]);
+  m.position.y = HU - PLATE / 2;
+  const g = new THREE.Group(); g.add(m);
+  return g;
+}
+/** the editor's spacer block: an empty space that walls, ramps or a box slot sit on. Only drawn in the editor, as a
+ * faint see-through block with dashed edges, so it can be clicked (it isn't there in play) */
+export function spacerModel(): THREE.Group {
+  const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.96, HU * 0.96, 0.96);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#4fd6e6', transparent: true, opacity: 0.08, depthWrite: false, toneMapped: false }));
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineDashedMaterial({ color: '#4fd6e6', dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.7, toneMapped: false }));
+  e.computeLineDistances(); e.raycast = () => {};
+  g.add(m, e); g.position.y = HU / 2; return g;
+}
+/** a column of n wall blocks. same: which neighbours' walls end at the same height (bits 1 north, 2 east, 4 south,
+ * 8 west; 16 NE, 32 SE, 64 SW, 128 NW), so the cyan trim traces the outline of the whole wall top at that level.
+ * occ[j]: which neighbours have a wall at the column's block j (same bits), so a face only shows a corner line at
+ * a height where it really turns a corner, not where it carries on into a lower or taller wall beside it */
+export function wallModel(n: number, same = 0, occ: number[] = []): THREE.Group {
+  const top = wallTopMat(same);
   // a wall side: cyan trim along its top unless a same-height wall stands against it (then it's hidden anyway), and a
   // faint lighter line down each end that is a corner of the wall, so the shape still reads without per-block joins
   const sideM = (trim: boolean, l: boolean, r: boolean) => M(`wallSide${+trim}${+l}${+r}`, () => mat('#ffffff', {
