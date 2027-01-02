@@ -36,8 +36,20 @@ for (const { file, L } of levels) {
   const known = solutions[L.id];
   const all = [...(known ? known.solutions : [])];
   if (L.solution) all.unshift({ moves: L.best!, solution: L.solution, source: 'level file', proven: false });
+  // the prototype has no slots, spacers or platforms: levels with them are checked on the core alone
+  const coreOnly = Object.values(L.cells).some(st => st.some((c, i) => c === 'e' || c === 'P' || /^[LH]\dp$/.test(c) ||
+    (i + 1 < st.length && /^[cabhl]/.test(c) && (st[i + 1] === 'w' || st[i + 1] === 'P' || /^[LH]/.test(st[i + 1])))));
   for (const s of all) {
     const G = new Game(L);
+    if (coreOnly) {
+      let ok = true;
+      for (const a of parseSolution(s.solution)) { const r = G.do(a); if (!r.ok) { fail(name, s.source, 'refused', a, r.why); ok = false; break; } }
+      if (!ok) continue;
+      if (!G.won) fail(name, s.source, 'not won at the end');
+      if (G.state.moves !== s.moves) fail(name, s.source, 'moves', G.state.moves, 'expected', s.moves);
+      if (L.best && s.moves < L.best) fail(name, 'level best', L.best, 'but a', s.moves, 'move solution exists');
+      continue;
+    }
     proto.load(toV1(L));
     let ok = true, protoMoves = 0;
     for (const a of parseSolution(s.solution)) {
@@ -54,6 +66,7 @@ for (const { file, L } of levels) {
     if (L.best && s.moves < L.best) fail(name, 'level best', L.best, 'but a', s.moves, 'move solution exists');
   }
 
+  if (coreOnly) { console.log(`${name}  core only (slots or platforms)  solutions: ${all.map(s => s.moves).join(', ')}  level best ${L.best ?? '-'}`); continue; }
   // 2. random play
   let seed = 12345 + [...L.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 0) >>> 0;
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);

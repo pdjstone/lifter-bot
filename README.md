@@ -108,6 +108,8 @@ Every level in the repo also has a permanent random `"id"` (8 letters and digits
 | `level-27.json` | 6×6 | One pad on a two-high wall: build a ramp from the movable ramp crates; no Raise/Lower | 179 moves (Paul's 195-move solution, shortened offline; not proven) |
 | `level-28.json` | 5×5 | Swap the pink and teal boxes between a ground pad and a pad on a four-high wall, and the blue and orange boxes between pads on the walls, climbing a zigzag of ramps on stacks you build; Raise/Lower needed | 343 moves (Paul's 386, its box moves re-routed and merged offline; not proven) |
 | `level-29.json` | 6×5 | Get two blue boxes onto pads on walls and the teal box from its wall to a pad on the far wall, using the other boxes as bridges at wall height (the only way up is one ramp); no Raise/Lower | 204 moves (Paul's 212, its box moves re-planned and merged offline; not proven) |
+| `level-30.json` | 4×5 | Fill four double pads (teal, orange, pink, blue): two boxes of each colour stacked on its pad, from a back row, three walls and the floor, with two ramps; no Raise/Lower | 180 moves (weighted search 194, re-planned offline; not proven) |
+| `level-31.json` | 6×5 | Three double pads: stack the blues as a way down, pull the oranges from under the walls, swap the blue and orange stacks and reach the pinks from a two-high perch; platform walls and ramps, with a gap under the left ramp; no Raise/Lower | 218 moves (found offline in stages, re-planned; not proven) |
 
 ## Design notes
 
